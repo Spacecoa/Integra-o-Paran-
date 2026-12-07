@@ -8,7 +8,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import com.example.domain.algorithms.GeoUtils
 import com.example.domain.algorithms.OfflineRoadRouter
+import com.example.domain.model.LatLngPoint
 import com.example.domain.model.OfflineMapRegion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,25 +65,12 @@ class OfflineMapTileEngine(private val context: Context) {
     @Volatile
     var useDarkCartography: Boolean = false
 
-    fun enumerateTilesForRegion(region: OfflineMapRegion): List<TileCoord> {
-        val list = mutableListOf<TileCoord>()
-        for (z in region.zoomMin..region.zoomMax) {
-            val xMin = lonToTileX(region.minLon, z)
-            val xMax = lonToTileX(region.maxLon, z)
-            val yMin = latToTileY(region.maxLat, z)
-            val yMax = latToTileY(region.minLat, z)
-            for (x in minOf(xMin, xMax)..maxOf(xMin, xMax)) {
-                for (y in minOf(yMin, yMax)..maxOf(yMin, yMax)) {
-                    list.add(TileCoord(z, x, y))
-                }
-            }
-        }
-        return list
-    }
+    fun enumerateTilesForRegion(region: OfflineMapRegion): List<TileCoord> =
+        Companion.enumerateTilesForRegion(region)
 
-    private fun tileFile(z: Int, x: Int, y: Int, dark: Boolean = useDarkCartography): File {
+    private fun tileFile(z: Int, x: Int, y: Int, dark: Boolean = useDarkCartography): File? {
         val root = if (dark) darkTilesDir else lightTilesDir
-        return File(File(File(root, z.toString()), x.toString()), "$y.png")
+        return resolveConfinedTileFile(root, z, x, y)
     }
 
     /**
@@ -96,7 +85,7 @@ class OfflineMapTileEngine(private val context: Context) {
         var bytesAccumulated = 0L
 
         tiles.forEachIndexed { index, tile ->
-            val target = tileFile(tile.z, tile.x, tile.y, useDarkCartography)
+            val target = tileFile(tile.z, tile.x, tile.y, useDarkCartography) ?: return@forEachIndexed
             target.parentFile?.mkdirs()
 
             if (!target.exists() || target.length() == 0L) {
@@ -120,38 +109,68 @@ class OfflineMapTileEngine(private val context: Context) {
         tiles.size to totalMb
     }
 
+    /**
+     * Phase 2: Predictive corridor tile prefetching for zooms 13..15 before entering dead zones.
+     * Respects offline mode, canonical path confinement, raster magic-byte validation, and tile caps.
+     */
+    suspend fun prefetchCorridorTiles(
+        polyline: List<LatLngPoint>,
+        maxTiles: Int = 120
+    ): Int = withContext(Dispatchers.IO) {
+        if (forceOfflineMode || polyline.size < 2) return@withContext 0
+        val corridorTiles = enumerateTilesForCorridor(polyline = polyline, maxTiles = maxTiles)
+        var readyCount = 0
+        for (tile in corridorTiles) {
+            val target = tileFile(tile.z, tile.x, tile.y, useDarkCartography) ?: continue
+            if (target.exists() && target.length() > 0L) {
+                readyCount++
+                continue
+            }
+            val downloaded = fetchRemoteTileBytes(tile.z, tile.x, tile.y, useDarkCartography)
+            if (downloaded != null) {
+                runCatching {
+                    target.parentFile?.mkdirs()
+                    target.writeBytes(downloaded)
+                    readyCount++
+                }
+            }
+        }
+        readyCount
+    }
+
     suspend fun deleteRegionCache(region: OfflineMapRegion) = withContext(Dispatchers.IO) {
         val tiles = enumerateTilesForRegion(region)
         for (tile in tiles) {
-            tileFile(tile.z, tile.x, tile.y, false).takeIf { it.exists() }?.delete()
-            tileFile(tile.z, tile.x, tile.y, true).takeIf { it.exists() }?.delete()
+            tileFile(tile.z, tile.x, tile.y, false)?.takeIf { it.exists() }?.delete()
+            tileFile(tile.z, tile.x, tile.y, true)?.takeIf { it.exists() }?.delete()
         }
     }
 
     fun getOrLoadTileBitmap(z: Int, x: Int, y: Int): Bitmap {
         val dark = useDarkCartography
         val file = tileFile(z, x, y, dark)
-        if (file.exists() && file.length() > 0L) {
+        if (file != null && file.exists() && file.length() > 0L) {
             BitmapFactory.decodeFile(file.absolutePath)?.let { return it }
         }
-        if (!forceOfflineMode) {
+        if (!forceOfflineMode && isValidTileCoord(z, x, y)) {
             val remote = fetchRemoteTileBytes(z, x, y, dark)
             if (remote != null) {
                 BitmapFactory.decodeByteArray(remote, 0, remote.size)?.let { bmp ->
-                    runCatching {
-                        file.parentFile?.mkdirs()
-                        file.writeBytes(remote)
+                    if (file != null) {
+                        runCatching {
+                            file.parentFile?.mkdirs()
+                            file.writeBytes(remote)
+                        }
                     }
                     return bmp
                 }
             }
         }
-        return renderOfflineVectorTileBitmap(z, x, y, dark)
+        return renderOfflineVectorTileBitmap(z.coerceIn(0, 20), x, y, dark)
     }
 
     private fun fetchRemoteTileBytes(z: Int, x: Int, y: Int, dark: Boolean): ByteArray? {
-        val maxIndex = 1 shl z
-        if (x < 0 || y < 0 || x >= maxIndex || y >= maxIndex) return null
+        if (!isValidTileCoord(z, x, y)) return null
 
         val urls = if (dark) {
             listOf(
@@ -173,8 +192,9 @@ class OfflineMapTileEngine(private val context: Context) {
             val bytes = runCatching {
                 httpClient.newCall(req).execute().use { resp ->
                     val contentType = resp.header("Content-Type").orEmpty()
-                    if (resp.isSuccessful && contentType.startsWith("image/")) {
-                        resp.body?.bytes()?.takeIf { it.size > 150 }
+                    val contentLen = resp.body?.contentLength() ?: -1L
+                    if (resp.isSuccessful && contentType.startsWith("image/") && contentLen <= 2 * 1024 * 1024) {
+                        resp.body?.bytes()?.takeIf { isValidRasterTileBytes(it) }
                     } else null
                 }
             }.getOrNull()
@@ -182,6 +202,9 @@ class OfflineMapTileEngine(private val context: Context) {
         }
         return null
     }
+
+    fun isValidRasterTileBytes(bytes: ByteArray): Boolean =
+        Companion.isValidRasterTileBytes(bytes)
 
     private fun renderSynthesizedTileBytes(z: Int, x: Int, y: Int, dark: Boolean): ByteArray {
         val bmp = renderOfflineVectorTileBitmap(z, x, y, dark)
@@ -310,23 +333,124 @@ class OfflineMapTileEngine(private val context: Context) {
     }
 
     companion object {
+        fun isValidTileCoord(z: Int, x: Int, y: Int): Boolean {
+            if (z !in 0..20) return false
+            val maxIndex = 1 shl z
+            return x in 0 until maxIndex && y in 0 until maxIndex
+        }
+
+        fun resolveConfinedTileFile(root: File, z: Int, x: Int, y: Int): File? {
+            if (!isValidTileCoord(z, x, y)) return null
+            val candidate = File(File(File(root, z.toString()), x.toString()), "$y.png")
+            val rootCanonical = root.canonicalPath + File.separator
+            if (!candidate.canonicalPath.startsWith(rootCanonical)) return null
+            return candidate
+        }
+
+        fun enumerateTilesForRegion(region: OfflineMapRegion): List<TileCoord> {
+            val list = mutableListOf<TileCoord>()
+            val safeZoomMin = region.zoomMin.coerceIn(0, 18)
+            val safeZoomMax = region.zoomMax.coerceIn(safeZoomMin, 18)
+            val maxTilesPerRegion = 2500
+            for (z in safeZoomMin..safeZoomMax) {
+                val xMin = lonToTileX(region.minLon, z)
+                val xMax = lonToTileX(region.maxLon, z)
+                val yMin = latToTileY(region.maxLat, z)
+                val yMax = latToTileY(region.minLat, z)
+                for (x in minOf(xMin, xMax)..maxOf(xMin, xMax)) {
+                    for (y in minOf(yMin, yMax)..maxOf(yMin, yMax)) {
+                        list.add(TileCoord(z, x, y))
+                        if (list.size >= maxTilesPerRegion) return list
+                    }
+                }
+            }
+            return list
+        }
+
+        fun enumerateTilesForCorridor(
+            polyline: List<LatLngPoint>,
+            zoomMin: Int = 13,
+            zoomMax: Int = 15,
+            bufferDegrees: Double = 0.0035,
+            maxTiles: Int = 180
+        ): List<TileCoord> {
+            val validPoints = polyline.filter { GeoUtils.isValidCoordinate(it.lat, it.lon) }
+            if (validPoints.size < 2) return emptyList()
+            val safeZoomMin = zoomMin.coerceIn(13, 15)
+            val safeZoomMax = zoomMax.coerceIn(safeZoomMin, 15)
+            val safeCap = maxTiles.coerceIn(1, 2500)
+            val unique = LinkedHashSet<TileCoord>()
+
+            val stride = maxOf(1, validPoints.size / 18)
+            val sampled = mutableListOf<LatLngPoint>()
+            validPoints.forEachIndexed { idx, pt ->
+                if (idx % stride == 0 || idx == validPoints.lastIndex) sampled.add(pt)
+            }
+
+            for (z in safeZoomMin..safeZoomMax) {
+                for (pt in sampled) {
+                    val xMin = lonToTileX(pt.lon - bufferDegrees, z)
+                    val xMax = lonToTileX(pt.lon + bufferDegrees, z)
+                    val yMin = latToTileY(pt.lat + bufferDegrees, z)
+                    val yMax = latToTileY(pt.lat - bufferDegrees, z)
+                    for (x in minOf(xMin, xMax)..maxOf(xMin, xMax)) {
+                        for (y in minOf(yMin, yMax)..maxOf(yMin, yMax)) {
+                            unique.add(TileCoord(z, x, y))
+                            if (unique.size >= safeCap) return unique.toList()
+                        }
+                    }
+                }
+            }
+            return unique.toList()
+        }
+
+        fun isValidRasterTileBytes(bytes: ByteArray): Boolean {
+            if (bytes.size <= 150 || bytes.size > 2 * 1024 * 1024) return false
+            val isPng = bytes.size >= 8 &&
+                bytes[0] == 0x89.toByte() &&
+                bytes[1] == 0x50.toByte() &&
+                bytes[2] == 0x4E.toByte() &&
+                bytes[3] == 0x47.toByte()
+            val isJpeg = bytes.size >= 3 &&
+                bytes[0] == 0xFF.toByte() &&
+                bytes[1] == 0xD8.toByte() &&
+                bytes[2] == 0xFF.toByte()
+            val isWebp = bytes.size >= 12 &&
+                bytes[0] == 0x52.toByte() &&
+                bytes[1] == 0x49.toByte() &&
+                bytes[2] == 0x46.toByte() &&
+                bytes[3] == 0x46.toByte() &&
+                bytes[8] == 0x57.toByte() &&
+                bytes[9] == 0x45.toByte() &&
+                bytes[10] == 0x42.toByte() &&
+                bytes[11] == 0x50.toByte()
+            return isPng || isJpeg || isWebp
+        }
+
         fun lonToTileX(lon: Double, zoom: Int): Int {
-            val n = 1 shl zoom
-            return floor((lon + 180.0) / 360.0 * n).toInt().coerceIn(0, n - 1)
+            if (!lon.isFinite()) return 0
+            val safeZoom = zoom.coerceIn(0, 20)
+            val n = 1 shl safeZoom
+            return floor((lon.coerceIn(-180.0, 180.0) + 180.0) / 360.0 * n).toInt().coerceIn(0, n - 1)
         }
 
         fun latToTileY(lat: Double, zoom: Int): Int {
-            val n = 1 shl zoom
-            val latRad = Math.toRadians(lat)
+            if (!lat.isFinite()) return 0
+            val safeZoom = zoom.coerceIn(0, 20)
+            val n = 1 shl safeZoom
+            val latRad = Math.toRadians(lat.coerceIn(-85.0511, 85.0511))
             val y = (1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / PI) / 2.0 * n
             return floor(y).toInt().coerceIn(0, n - 1)
         }
 
-        fun tileXToLon(x: Int, zoom: Int): Double =
-            x.toDouble() / (1 shl zoom).toDouble() * 360.0 - 180.0
+        fun tileXToLon(x: Int, zoom: Int): Double {
+            val safeZoom = zoom.coerceIn(0, 20)
+            return x.toDouble() / (1 shl safeZoom).toDouble() * 360.0 - 180.0
+        }
 
         fun tileYToLat(y: Int, zoom: Int): Double {
-            val n = PI - 2.0 * PI * y.toDouble() / (1 shl zoom).toDouble()
+            val safeZoom = zoom.coerceIn(0, 20)
+            val n = PI - 2.0 * PI * y.toDouble() / (1 shl safeZoom).toDouble()
             return Math.toDegrees(atan(0.5 * (exp(n) - exp(-n))))
         }
     }

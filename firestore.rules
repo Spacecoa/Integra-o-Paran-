@@ -1,0 +1,146 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidFleetUnit(data, userId) {
+      return data.userId == userId &&
+        data.courierId is string && data.courierId.size() >= 1 && data.courierId.size() <= 64 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.vehicleType in ['MOTO_EXPRESS', 'CARGO_BIKE', 'FIORINO_VAN', 'VAN_REFRIGERADA'] &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lon is number && data.lon >= -180 && data.lon <= 180 &&
+        data.headingDeg is number && data.headingDeg >= 0 && data.headingDeg <= 360 &&
+        data.speedKmh is number && data.speedKmh >= 0 && data.speedKmh <= 250 &&
+        data.activeStopsCount is int && data.activeStopsCount >= 0 && data.activeStopsCount <= 200 &&
+        data.available is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDispatchOrder(data, userId) {
+      return data.userId == userId &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 32 &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 80 &&
+        data.status in ['AGUARDANDO_MATCH', 'DESPACHADO', 'EM_TRANSITO', 'ENTREGUE'] &&
+        (!('assignedCourierId' in data) || (data.assignedCourierId is string && data.assignedCourierId.size() <= 64)) &&
+        data.payoutBrl is number && data.payoutBrl >= 0 && data.payoutBrl <= 50000 &&
+        data.estimatedCostBrl is number && data.estimatedCostBrl >= 0 && data.estimatedCostBrl <= 50000 &&
+        data.pickupDone is bool &&
+        data.dropoffDone is bool &&
+        data.podRecorded is bool &&
+        (!('podReceiverName' in data) || (data.podReceiverName is string && data.podReceiverName.size() <= 80)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidOpsMessage(data, userId) {
+      return data.userId == userId &&
+        data.senderRole in ['MOTORISTA', 'CENTRAL'] &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+        data.courierId is string && data.courierId.size() >= 1 && data.courierId.size() <= 64 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 280 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/fleet_units/{courierId} {
+      allow get: if isOwner(userId) && isValidId(courierId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(courierId) &&
+        incoming().keys().hasAll([
+          'userId', 'courierId', 'name', 'vehicleType',
+          'lat', 'lon', 'headingDeg', 'speedKmh',
+          'activeStopsCount', 'available', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'courierId', 'name', 'vehicleType',
+          'lat', 'lon', 'headingDeg', 'speedKmh',
+          'activeStopsCount', 'available', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidFleetUnit(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(courierId) &&
+        isValidFleetUnit(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().courierId == existing().courierId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'vehicleType', 'lat', 'lon', 'headingDeg', 'speedKmh',
+          'activeStopsCount', 'available', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(courierId);
+    }
+
+    match /users/{userId}/dispatch_sync/{orderId} {
+      allow get: if isOwner(userId) && isValidId(orderId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(orderId) &&
+        incoming().keys().hasAll([
+          'userId', 'code', 'clientName', 'status',
+          'payoutBrl', 'estimatedCostBrl',
+          'pickupDone', 'dropoffDone', 'podRecorded',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'code', 'clientName', 'status', 'assignedCourierId',
+          'payoutBrl', 'estimatedCostBrl',
+          'pickupDone', 'dropoffDone', 'podRecorded', 'podReceiverName',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidDispatchOrder(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(orderId) &&
+        isValidDispatchOrder(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        existing().status != 'ENTREGUE' &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'assignedCourierId', 'estimatedCostBrl',
+          'pickupDone', 'dropoffDone', 'podRecorded', 'podReceiverName', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(orderId);
+    }
+
+    match /users/{userId}/ops_messages/{messageId} {
+      allow get: if isOwner(userId) && isValidId(messageId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(messageId) &&
+        incoming().keys().hasAll([
+          'userId', 'senderRole', 'senderName', 'courierId', 'body', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'senderRole', 'senderName', 'courierId', 'body', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidOpsMessage(incoming(), userId);
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(messageId);
+    }
+  }
+}

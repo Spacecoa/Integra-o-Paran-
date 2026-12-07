@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.domain.algorithms.RegionFormatters
 import com.example.domain.model.RouteObjective
 import com.example.domain.model.StopType
 import com.example.ui.LogisticsUiState
@@ -69,13 +70,13 @@ fun RouteOptimizerScreen(
                     ) {
                         Column {
                             Text(
-                                text = "${"%.1f".format(plan.totalDistanceKm)} km • ${plan.totalDurationMin} min",
+                                text = "${RegionFormatters.formatDistance(plan.totalDistanceKm, state.regionSettings)} • ${plan.totalDurationMin} min",
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = if (plan.distanceSavedKm > 0.1) {
-                                    "Economia de ${"%.1f".format(plan.distanceSavedKm)} km vs ordem simples"
+                                    "Economia de ${RegionFormatters.formatDistance(plan.distanceSavedKm, state.regionSettings)} vs ordem simples"
                                 } else {
                                     "Sequência já no menor percurso"
                                 },
@@ -240,7 +241,7 @@ fun RouteOptimizerScreen(
                             )
                             if (segment != null) {
                                 Text(
-                                    text = "${segment.roadSummary} • ${"%.1f".format(segment.distanceKm)} km",
+                                    text = "${segment.roadSummary} • ${RegionFormatters.formatDistance(segment.distanceKm, state.regionSettings)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

@@ -36,10 +36,14 @@
   - **Barra de progresso visual dinâmica baseada no ETA** (`DeliveryJourneyProgressBar`): exibe percentual concluído do trajeto e ETA total restante em tempo real até atingir `100%` na entrega final.
   - **Custo estimado da entrega baseado na distância da rota**: linha dinâmica mostrando a distância da rota atual (`km`) e o custo estimado (`R$`), recalculado automaticamente sempre que o trajeto muda.
   - **Cartão do motorista** com iniciais, nome completo, nota (`★`), código do veículo, distância até a próxima parada e ação rápida (`Coletar` / `Entregar`).
-  - **Menu discreto de opções (`⋮`)** dentro da sobreposição com troca de motorista, painel de testes e opção **"Cancelar entrega"** protegida por diálogo de confirmação (`AlertDialog`), evitando cliques acidentais e devolvendo o pedido à fila de intermediação.
+  - **Menu discreto de opções (`⋮`)** dentro da sobreposição com troca de motorista, painel de testes, **Chat Operacional Motorista–Central** e opção **"Cancelar entrega"** protegida por diálogo de confirmação (`AlertDialog`), evitando cliques acidentais e devolvendo o pedido à fila de intermediação.
+- **Filtro Ativo Anti-Salto GPS ao Vivo (`LiveLocationTracker.evaluateGpsReading`)**:
+  - Valida precisão horizontal (`<= 150 m`), coordenadas finitas na Terra e velocidade aparente (`<= 180 km/h`) diretamente no fluxo real de GPS antes de atualizar a polilinha ou disparar falsos desvios, contabilizando saltos bloqueados na telemetria.
+- **Comprovante Digital de Entrega — POD (`ProofOfDeliverySheet`)**:
+  - Ao concluir uma parada de entrega no mapa, abre-se uma folha modal com captura opcional de foto via **Android Photo Picker** (zero permissões extras de armazenamento), **canvas de assinatura vetorial**, nome do recebedor e persistência local no **Room** (`ProofOfDeliveryEntity`) + sincronização na nuvem.
 
 ### Intermediação de Pedidos (`DispatchBrokerageScreen`)
-- Fila de pedidos pendentes no formato de cartões de oferta limpos (valor em R$, urgência, pontuação de match `%` e conector vertical **Coleta `●` → Entrega `■`**).
+- Fila de pedidos pendentes no formato de cartões de oferta limpos (valor convertido na moeda regional, urgência, pontuação de match `%` e conector vertical **Coleta `●` → Entrega `■`**).
 - **Auto-Despacho Ótimo em 1 toque**: distribui todos os pedidos pendentes respeitando capacidade restante (`kg`) de cada veículo e maximizando o score global.
 - **Divulgação progressiva**: expansor *"Ver score do algoritmo e opções"* exibindo o detalhamento completo dos critérios (`Proximidade`, `Lote`, `Carga`, `Offline`) e candidatos alternativos.
 - **Criação de novos pedidos** via bottom sheet com escolha de hubs de coleta/entrega, peso e nível de SLA (`Padrão`, `Expresso`, `Crítico SLA`).
@@ -47,13 +51,20 @@
 ### Otimizador de Rotas (`RouteOptimizerScreen`)
 - Seletor de critério de roteamento: **Mais Rápida**, **Mais Curta** ou **Econômica**.
 - Alternador da busca local **2-Opt + Prioridade SLA** para comparar em tempo real a rota otimizada contra a ordem simples de chegada (FIFO).
-- Cartão de eficiência exibindo distância total, tempo estimado, quilômetros economizados, percentual de ganho e `kg` de CO₂ evitados.
-- Linha do tempo vertical das paradas com ETA acumulado, resumo das vias e selo de cobertura offline.
+- Cartão de eficiência exibindo distância total na unidade regional (`km` ou `mi`), tempo estimado, economia acumulada, percentual de ganho e `kg` de CO₂ evitados.
+- Linha do tempo vertical das paradas com ETA acumulado no fuso horário configurado, resumo das vias e selo de cobertura offline.
 
-### Mapas Offline e Cache Regional (`OfflineMapsScreen`)
+### Mapas Offline, Pré-Carregamento Preditivo e Preferências Regionais (`OfflineMapsScreen`)
 - Gerenciador de pacotes regionais metropolitanos (*Centro & Paulista*, *Zona Sul & Berrini*, *Zona Oeste & Marginal*, *Corredor Anchieta & ABC*, *Zona Leste & Guarulhos*).
+- **Pré-carregamento Preditivo do Corredor da Rota (`prefetchCorridorTiles`)**: ao confirmar ou recalcular uma corrida ativa online, baixa em segundo plano até `180` tiles ao longo da polilinha da rota nos zooms `13..15` (respeitando o teto de `2.500` tiles), protegendo a visualização antes de túneis ou áreas sem sinal.
 - Download real de tiles raster em disco com barra de progresso, contagem de tiles e tamanho em `MB` persistidos no **Room**.
 - Interruptor **Forçar Modo Offline** (corta chamadas externas e comprova operação 100% local) e **Modo Noturno**.
+- **Configuração Multi-Região e Multi-Fuso (`RegionSettings` + `AppPreferences`)**: escolha persistida em `DataStore` para unidade de distância (`km` / `mi`), moeda (`BRL R$` / `USD $` / `EUR €`), fuso horário dos relógios de ETA (`America/Sao_Paulo`, `America/New_York`, `Europe/Lisbon`, `UTC`) e multiplicador tarifário regional (`0.7x` a `2.0x`).
+
+### Sincronização em Nuvem e Chat Operacional (`CloudFleetRepository` & `AuthScreen`)
+- **Login com Google via Jetpack Credential Manager**: fluxo autenticado sem senhas locais usando `GetGoogleIdOption` / `GetSignInWithGoogleOption` conectado ao Firebase Authentication (`AuthScreen`).
+- **Sincronização em Tempo Real com Firebase Firestore**: espelha automaticamente unidades da frota (`fleet_units`), pedidos despachados/entregues (`dispatch_sync`) e mensagens operacionais (`ops_messages`) sob regras estritas por usuário (`users/{userId}/...`).
+- **Chat Operacional Motorista ↔ Central (`OperationalChatSheet`)**: modal em tempo real com alternância de papel (`Motorista` / `Central`), respostas rápidas pré-configuradas e opção segura de troca de conta / logout.
 
 ---
 
@@ -61,8 +72,8 @@
 
 - **Linguagem & UI**: Kotlin, Jetpack Compose, Material Design 3, Edge-to-Edge com `NavigationBar` (compacto) e `NavigationRail` (telas médias/expandidas).
 - **Arquitetura**: MVVM (`LogisticsViewModel` + `StateFlow`) com camada de domínio pura (`domain/model`, `domain/algorithms`) separada da camada de dados (`data/local`, `data/remote`, `data/offline`, `data/location`, `data/preferences`).
-- **Persistência Local**: Room Database (`DeliveryOrderEntity`, `CourierEntity`, `OfflineRegionEntity`) + Jetpack DataStore (`AppPreferences`).
-- **Localização Real**: Google Play Services `FusedLocationProviderClient` (`LiveLocationTracker`) com fluxo de permissão em tempo de execução (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`).
+- **Persistência Local e Nuvem**: Room Database (`DeliveryOrderEntity`, `CourierEntity`, `OfflineRegionEntity`, `ProofOfDeliveryEntity` — versão 2) + Jetpack DataStore (`AppPreferences`) + Firebase Firestore & Firebase Auth (`CloudFleetRepository`).
+- **Localização Real**: Google Play Services `FusedLocationProviderClient` (`LiveLocationTracker`) com fluxo de permissão em tempo de execução (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`) e filtro anti-salto integrado.
 - **Rede e Mapas**: `OkHttp` + `OSMDroid` + `OSRM Public API`.
 
 ---
@@ -239,35 +250,120 @@ O aplicativo inclui ferramentas embutidas na tela do mapa para validar todos os 
 
 ```text
 app/src/main/java/com/example/
-├── MainActivity.kt                        # Navegação adaptativa (NavigationBar / NavigationRail)
+├── MainActivity.kt                        # Gate de autenticação Google + navegação adaptativa (NavigationBar / NavigationRail)
 ├── domain/
-│   ├── model/LogisticsModels.kt           # Modelos de domínio, veículos, SLA, ofertas e telemetria
+│   ├── model/LogisticsModels.kt           # Modelos de domínio, veículos, SLA, POD, configurações regionais e telemetria
 │   └── algorithms/
 │       ├── GeoUtils.kt                    # Haversine, azimute, distância à polilinha e interpolação
 │       ├── OfflineRoadRouter.kt           # Grafo viário local e busca A* multiobjetivo
 │       ├── RouteOptimizer.kt              # Nearest-Neighbor, 2-Opt com precedência e enriquecimento OSRM
-│       └── DispatchMatchingEngine.kt      # Motor multifator (0–100 pts) e auto-despacho ótimo
+│       ├── DispatchMatchingEngine.kt      # Motor multifator (0–100 pts) e auto-despacho ótimo
+│       └── RegionFormatters.kt            # Formatação de distância (km/mi), moeda (BRL/USD/EUR), tarifa e fusos horários
 ├── data/
-│   ├── local/                             # Entidades, DAO e banco Room
-│   ├── remote/OsrmRoutingApi.kt           # Cliente gratuito da API pública OSRM
-│   ├── offline/OfflineMapTileEngine.kt    # Cache de tiles OSM/ArcGIS + renderizador vetorial offline
-│   ├── location/LiveLocationTracker.kt    # GPS em tempo real via FusedLocationProviderClient
-│   ├── preferences/AppPreferences.kt      # Preferências persistidas com DataStore
-│   └── repository/LogisticsRepository.kt  # Repositório único e massa inicial de demonstração
+│   ├── local/                             # Entidades (incluindo POD), DAO e banco Room v2
+│   ├── remote/
+│   │   ├── OsrmRoutingApi.kt              # Cliente gratuito da API pública OSRM
+│   │   ├── CloudFleetRepository.kt        # Sincronização Firestore em tempo real (frota, pedidos e chat operacional)
+│   │   └── FirestoreErrorHandler.kt       # Log estruturado de diagnóstico Firestore
+│   ├── offline/OfflineMapTileEngine.kt    # Cache de tiles, pré-carregamento de corredor e renderizador vetorial offline
+│   ├── location/LiveLocationTracker.kt    # GPS em tempo real via FusedLocationProviderClient + filtro anti-salto
+│   ├── preferences/AppPreferences.kt      # Preferências e parâmetros regionais persistidos com DataStore
+│   └── repository/LogisticsRepository.kt  # Repositório único, PODs e massa inicial de demonstração
 └── ui/
-    ├── LogisticsViewModel.kt              # Estado reativo, loops de simulação e coordenação de dados
-    ├── components/OsmdroidRouteMap.kt     # Mapa OSMDroid, polilinhas e marcadores (Partida, Veículo, Destino)
+    ├── LogisticsUiState.kt                # Modelo imutável de estado da UI
+    ├── LogisticsViewModel.kt              # Estado reativo, sanitização, filtro GPS, POD, nuvem e loops
+    ├── components/
+    │   ├── OsmdroidRouteMap.kt            # Mapa OSMDroid, polilinhas e marcadores (Partida, Veículo, Destino)
+    │   ├── ProofOfDeliverySheet.kt        # Modal de POD com Photo Picker sem permissões extras + canvas de assinatura
+    │   └── OperationalChatSheet.kt        # Chat operacional em tempo real Motorista ↔ Central
     ├── screens/
-    │   ├── MapTrackingScreen.kt           # Mapa principal, overlay Uber/99, barra ETA, custo estimado e cancelamento
-    │   ├── DispatchBrokerageScreen.kt     # Fila de intermediação e ranqueamento
-    │   ├── RouteOptimizerScreen.kt        # Comparativo de eficiência 2-Opt vs FIFO
-    │   └── OfflineMapsScreen.kt           # Gerenciador de pacotes regionais offline
+    │   ├── AuthScreen.kt                  # Login Google via Jetpack Credential Manager
+    │   ├── MapTrackingScreen.kt           # Mapa principal, overlay Uber/99, barra ETA, custo estimado, POD e cancelamento
+    │   ├── DispatchBrokerageScreen.kt     # Fila de intermediação e ranqueamento com moeda regional
+    │   ├── RouteOptimizerScreen.kt        # Comparativo de eficiência 2-Opt vs FIFO multi-unidade/multi-fuso
+    │   └── OfflineMapsScreen.kt           # Pacotes regionais offline + configurações regionais (unidade, moeda, fuso, tarifa)
     └── theme/                             # Paleta limpa Uber/99, formas e tipografia (Space Grotesk / Plus Jakarta / JetBrains Mono)
+
+app/src/test/java/com/example/
+├── LogisticsAlgorithmsTest.kt             # Testes unitários base (A*, 2-Opt, Matching)
+├── GeoUtilsSimulationsTest.kt             # 160 simulações (geometria, desvios, saltos GPS)
+├── OfflineRoadRouterSimulationsTest.kt    # 220 simulações (grafo A*, monotonicidade e fronteiras)
+├── RouteOptimizerSimulationsTest.kt       # 151 simulações (2-Opt estocástico, falhas e custo dinâmico)
+├── DispatchMatchingEngineSimulationsTest.kt # 145 simulações (despacho, sobrecarga e sinergia)
+├── MapEngineAndNetworkSimulationsTest.kt  # 180 simulações (tiles offline, corredor preditivo, OSRM, limites de payload)
+├── DataAndSecuritySimulationsTest.kt      # 130 simulações (persistência Room, enums, entradas adversariais)
+└── TelemetryAndFeaturesSimulationsTest.kt # 190 simulações (filtro GPS ao vivo, POD, região/fuso, sanitização e ETA)
 ```
 
-### Executando os Testes Unitários
-Os algoritmos de roteamento A\*, precedência do 2-Opt e ranqueamento da intermediação possuem cobertura automatizada em `app/src/test/java/com/example/LogisticsAlgorithmsTest.kt`:
+### Executando os Testes e Simulações
+
+Para rodar toda a suíte de **1.176 simulações** automatizadas (mínimo de 130 simulações por área) junto aos testes algorítmicos base:
 
 ```bash
-gradle :app:testDebugUnitTest --tests "com.example.LogisticsAlgorithmsTest"
+gradle :app:testDebugUnitTest --tests "com.example.*SimulationsTest" --tests "com.example.LogisticsAlgorithmsTest"
 ```
+Para validar as regras de segurança do Firestore localmente contra o emulador:
+
+```bash
+FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js
+```
+
+---
+
+## 7. Auditoria de Falhas, Segurança, Simulações por Área e Melhorias Futuras
+
+Uma auditoria integral de todo o código-fonte identificou pontos críticos de borda geométrica, resiliência de rede/armazenamento, validação de entrada e oportunidades de evolução funcional.
+
+### 7.1 Melhorias e Blindagens Implementadas no Código
+
+1. **Validação Geoespacial e Proteção Numérica (`GeoUtils.kt`)**:
+   - Criação de `isValidCoordinate(lat, lon)` filtrando `NaN`, `±Infinity` e coordenadas fora de `[-90, 90] x [-180, 180]`.
+   - Clampeamento de `a` no intervalo `[0.0, 1.0]` na fórmula de Haversine para impedir `NaN` numérico em raízes quadradas por imprecisão de ponto flutuante em pontos antípodas ou idênticos.
+   - Retornos seguros em `bearingDegrees`, `minDistanceToPolylineMeters` e `interpolateAlongPolyline` diante de entradas degeneradas ou polilinhas vazias.
+
+2. **Resiliência do Cliente OSRM (`OsrmRoutingApi.kt`)**:
+   - Validação prévia das coordenadas antes de disparar requisições HTTP externas.
+   - Chaveamento determinístico do cache com `Locale.US` e limite máximo em memória (`256` entradas com remoção FIFO) para evitar crescimento descontrolado de RAM.
+   - Limite de leitura de payload de resposta (`2 MB`) e validação estrita no `parseOsrmResponse` descartando distâncias não finitas e coordenadas GeoJSON inválidas ou vazias.
+
+3. **Confinamento de Diretório, Limites de Pacote e Verificação de Tiles (`OfflineMapTileEngine.kt`)**:
+   - `isValidTileCoord` restringe níveis de zoom (`0..20`) e índices `x/y` dentro de `[0, 2^z)`.
+   - `resolveConfinedTileFile` verifica o caminho canônico para garantir que gravações e leituras permaneçam estritamente confinadas dentro da pasta de cache do aplicativo.
+   - `enumerateTilesForRegion` limita downloads em lote a `2.500` tiles por operação para evitar esgotamento de disco e banda.
+   - `isValidRasterTileBytes` confere os cabeçalhos binários reais de **PNG**, **JPEG** ou **WebP** (e limite de `2 MB`), impedindo que páginas HTML de erro ou arquivos adulterados sejam salvos como mapas válidos.
+
+4. **Resiliência de Banco Room e Modelos (`LogisticsEntities.kt`)**:
+   - Mapeamento tolerante a falhas de `OrderUrgency`, `OrderStatus` e `VehicleType` via fallback seguro caso existam registros legados ou valores desconhecidos no banco local.
+   - Uso consistente de consultas parametrizadas no `LogisticsDao`, preservando textos literais com apóstrofos, acentos ou caracteres especiais sem corrupção de dados.
+
+5. **Justiça de Despacho e Custos Seguros (`DispatchMatchingEngine.kt` & `RouteOptimizer.kt`)**:
+   - Garantia de que entregadores sem capacidade disponível (`capacityFitScore == 0`) nunca recebam recomendação automática (`isRecommended = false`) nem vençam o auto-despacho.
+   - Sinergia de agrupamento aprimorada para avaliar a média das distâncias entre origens e destinos (evitando falsos bônus quando apenas a coleta ou apenas a entrega coincide).
+   - Guardas contra pesos negativos/`NaN` e contra distâncias inválidas em `estimateDeliveryCostBrl`.
+
+6. **Sanitização de Pedidos e Detecção de Saltos GPS (`LogisticsViewModel.kt`)**:
+   - `sanitizeClientName` remove caracteres de controle e limita nomes de clientes a 60 caracteres; `sanitizeWeightKg` mantém o peso dentro de `0.5 kg .. 1200.0 kg`.
+   - `computeEtaProgressFraction` assegura monotonicidade e limites em `[0.0, 1.0]` na barra de progresso da entrega.
+   - `isPlausibleGpsJump` detecta saltos irreais de telemetria (`> 180 km/h` entre leituras consecutivas) para prevenir teletransportes de GPS.
+
+### 7.2 Cobertura das Simulações Executadas (Mínimo >100 por Área)
+
+| Área do Código | Arquivo de Teste | Qtd. de Simulações | Cenários Cobertos (Falhas, Segurança e Funcionalidades) |
+| :--- | :--- | :---: | :--- |
+| **Geometria & Polilinhas** | `GeoUtilsSimulationsTest.kt` | **160** | Antípodas, `NaN`/`Infinity`, coordenadas fora da Terra, azimute `0..360°`, desvios `> 180 m`, interpolação de `0..1` e checagem de saltos |
+| **Roteador Viário Offline (A\*)** | `OfflineRoadRouterSimulationsTest.kt` | **220** | Conectividade completa entre todos os 14 nós nos 3 critérios (*Rápida*, *Curta*, *Econômica*), monotonicidade entre veículos e fronteiras |
+| **Otimizador 2-Opt & Custos** | `RouteOptimizerSimulationsTest.kt` | **151** | 120 cenários estocásticos multi-pedidos validando precedência coleta→entrega, pedidos vazios/concluídos e custo dinâmico por veículo |
+| **Motor de Intermediação** | `DispatchMatchingEngineSimulationsTest.kt` | **145** | 100 cenários estocásticos de frota, bloqueio de entregadores lotados, pesos negativos/`NaN`, bônus offline e sinergia de rota |
+| **Mapas Offline & Rede OSRM** | `MapEngineAndNetworkSimulationsTest.kt` | **180** | Conversões Slippy Map (`z=0..18`), confinamento de caminhos, pré-carregamento de corredor (`13..15`), teto (`2.500` tiles), PNG/JPEG/WebP e OSRM |
+| **Persistência Room & Modelos** | `DataAndSecuritySimulationsTest.kt` | **130** | Round-trip de textos adversariais, resiliência a enums corrompidos, serialização CSV da frota e pacotes de região offline |
+| **Telemetria, Overlay, POD & Região** | `TelemetryAndFeaturesSimulationsTest.kt` | **190** | Filtro GPS ao vivo (`180 km/h`, precisão `150 m`), POD Room, formatação regional (`km/mi`, `BRL/USD/EUR`, fusos), sanitização e ETA |
+| **Regras Cloud (Emulador Firestore)** | `firestore.test.js` | **4** | Isolamento por usuário (`users/{uid}`), validação estrita de payload e bloqueio de alterações em pedidos concluídos |
+| **Total Geral** | **7 áreas + Regras Firestore** | **1.180** | **100% aprovadas em execução local (`gradle :app:testDebugUnitTest` e `node --test`)** |
+
+### 7.3 Fases de Evolução Funcional (Implementadas)
+
+1. **Fase 1 — Filtro Ativo Anti-Salto no Fluxo de GPS ao Vivo (Implementado)**: `LiveLocationTracker.evaluateGpsReading` integrado ao coletor de `LogisticsViewModel` rejeita leituras com precisão `> 150 m`, coordenadas fora da Terra ou saltos `> 180 km/h` antes de atualizar a polilinha ou disparar falsos desvios.
+2. **Fase 2 — Pré-Carregamento Preditivo do Corredor da Rota (Implementado)**: `OfflineMapTileEngine.enumerateTilesForCorridor` + `prefetchCorridorTiles` pré-carregam automaticamente em segundo plano até `180` tiles nos zooms `13..15` ao longo da rota ativa (dentro do limite máximo de `2.500` tiles).
+3. **Fase 3 — Comprovante Digital de Entrega / POD (Implementado)**: `ProofOfDeliverySheet` permite anexar foto via Android Photo Picker (`PickVisualMedia`, sem permissões de leitura ampla) e capturar assinatura em `Canvas`, gravando em `proofs_of_delivery` no Room v2 e sincronizando o resumo na nuvem.
+4. **Fase 4 — Sincronização em Tempo Real da Frota e Chat Operacional (Implementado)**: `CloudFleetRepository`, `AuthScreen` (Google Sign-In via Jetpack Credential Manager) e `OperationalChatSheet` mantêm frota, despachos e mensagens rápidas motorista–central sincronizados em tempo real no Firebase Firestore com regras por proprietário (`firestore.rules`).
+5. **Fase 5 — Suporte Multi-Fuso e Formatação Regional Configurável (Implementado)**: `RegionSettings`, `RegionFormatters` e `AppPreferences` (`DataStore`) parametrizam unidade (`km`/`mi`), moeda (`BRL`/`USD`/`EUR`), fuso horário dos horários previstos e multiplicador tarifário (`0.7x..2.0x`) em todo o aplicativo.

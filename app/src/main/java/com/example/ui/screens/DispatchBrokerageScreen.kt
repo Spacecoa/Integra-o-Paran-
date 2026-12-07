@@ -20,9 +20,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.algorithms.OfflineRoadRouter
+import com.example.domain.algorithms.RegionFormatters
 import com.example.domain.model.DeliveryOrder
 import com.example.domain.model.DispatchMatchCandidate
 import com.example.domain.model.OrderUrgency
+import com.example.domain.model.RegionSettings
 import com.example.ui.LogisticsUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -138,6 +140,7 @@ fun DispatchBrokerageScreen(
                     UberStyleOfferCard(
                         order = order,
                         candidates = candidates,
+                        regionSettings = state.regionSettings,
                         onAssign = { courierId -> onAssignOrder(order, courierId) }
                     )
                 }
@@ -162,6 +165,7 @@ fun DispatchBrokerageScreen(
 private fun UberStyleOfferCard(
     order: DeliveryOrder,
     candidates: List<DispatchMatchCandidate>,
+    regionSettings: RegionSettings,
     onAssign: (String) -> Unit
 ) {
     var expandedDetails by remember { mutableStateOf(false) }
@@ -188,7 +192,7 @@ private fun UberStyleOfferCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "R$ ${"%.2f".format(order.payoutBrl)}",
+                        text = RegionFormatters.formatCost(order.payoutBrl, regionSettings),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface

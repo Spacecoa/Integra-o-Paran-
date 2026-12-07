@@ -1,0 +1,212 @@
+{
+  "entities": {
+    "FleetUnitSync": {
+      "title": "FleetUnitSync",
+      "description": "Estado em tempo real de uma unidade da frota sincronizada com a nuvem.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID do usuário autenticado proprietário desta frota."
+        },
+        "courierId": {
+          "type": "string",
+          "description": "Identificador da unidade/entregador."
+        },
+        "name": {
+          "type": "string",
+          "description": "Nome do entregador."
+        },
+        "vehicleType": {
+          "type": "string",
+          "enum": ["MOTO_EXPRESS", "CARGO_BIKE", "FIORINO_VAN", "VAN_REFRIGERADA"],
+          "description": "Tipo de veículo."
+        },
+        "lat": {
+          "type": "number",
+          "description": "Latitude atual (-90 a 90)."
+        },
+        "lon": {
+          "type": "number",
+          "description": "Longitude atual (-180 a 180)."
+        },
+        "headingDeg": {
+          "type": "number",
+          "description": "Azimute em graus (0 a 360)."
+        },
+        "speedKmh": {
+          "type": "number",
+          "description": "Velocidade em km/h."
+        },
+        "activeStopsCount": {
+          "type": "integer",
+          "description": "Quantidade de paradas ativas."
+        },
+        "available": {
+          "type": "boolean",
+          "description": "Disponibilidade para novos despachos."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de criação (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp da última atualização (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "courierId",
+        "name",
+        "vehicleType",
+        "lat",
+        "lon",
+        "headingDeg",
+        "speedKmh",
+        "activeStopsCount",
+        "available",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DispatchOrderSync": {
+      "title": "DispatchOrderSync",
+      "description": "Registro sincronizado em nuvem de corrida, status, custo estimado e comprovante digital (POD).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID do usuário autenticado proprietário do pedido."
+        },
+        "code": {
+          "type": "string",
+          "description": "Código visível do pedido (ex: RG-104)."
+        },
+        "clientName": {
+          "type": "string",
+          "description": "Nome do cliente."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["AGUARDANDO_MATCH", "DESPACHADO", "EM_TRANSITO", "ENTREGUE"],
+          "description": "Status atual da entrega."
+        },
+        "assignedCourierId": {
+          "type": "string",
+          "description": "Identificador opcional do entregador atribuído."
+        },
+        "payoutBrl": {
+          "type": "number",
+          "description": "Valor base de pagamento do pedido."
+        },
+        "estimatedCostBrl": {
+          "type": "number",
+          "description": "Custo estimado calculado para a rota."
+        },
+        "pickupDone": {
+          "type": "boolean",
+          "description": "Se a coleta foi concluída."
+        },
+        "dropoffDone": {
+          "type": "boolean",
+          "description": "Se a entrega final foi concluída."
+        },
+        "podRecorded": {
+          "type": "boolean",
+          "description": "Se há comprovante digital de entrega registrado."
+        },
+        "podReceiverName": {
+          "type": "string",
+          "description": "Nome opcional de quem recebeu a encomenda."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de criação (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de atualização (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "code",
+        "clientName",
+        "status",
+        "payoutBrl",
+        "estimatedCostBrl",
+        "pickupDone",
+        "dropoffDone",
+        "podRecorded",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OperationalChatMessage": {
+      "title": "OperationalChatMessage",
+      "description": "Mensagem rápida de comunicação operacional entre motorista e central de despacho.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID do usuário autenticado proprietário do canal."
+        },
+        "senderRole": {
+          "type": "string",
+          "enum": ["MOTORISTA", "CENTRAL"],
+          "description": "Papel do remetente."
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Nome de exibição do remetente."
+        },
+        "courierId": {
+          "type": "string",
+          "description": "ID da unidade relacionada à mensagem."
+        },
+        "body": {
+          "type": "string",
+          "description": "Conteúdo da mensagem operacional (1..280 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de envio (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de atualização (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "senderRole",
+        "senderName",
+        "courierId",
+        "body",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/fleet_units/{courierId}": {
+      "schema": { "$ref": "#/entities/FleetUnitSync" },
+      "description": "Posições e telemetria das unidades da frota pertencentes ao usuário autenticado."
+    },
+    "/users/{userId}/dispatch_sync/{orderId}": {
+      "schema": { "$ref": "#/entities/DispatchOrderSync" },
+      "description": "Estado das corridas, atribuições e comprovantes POD do usuário autenticado."
+    },
+    "/users/{userId}/ops_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/OperationalChatMessage" },
+      "description": "Chat operacional em tempo real entre motorista e central do usuário autenticado."
+    }
+  }
+}

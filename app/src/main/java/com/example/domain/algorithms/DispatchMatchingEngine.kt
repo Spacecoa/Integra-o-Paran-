@@ -35,7 +35,7 @@ object DispatchMatchingEngine {
             .sortedByDescending { it.breakdown.totalScore }
 
         return candidates.mapIndexed { index, candidate ->
-            candidate.copy(isRecommended = index == 0)
+            candidate.copy(isRecommended = index == 0 && candidate.breakdown.capacityFitScore > 0)
         }
     }
 
@@ -131,21 +131,21 @@ object DispatchMatchingEngine {
             21 // Clean immediate dispatch
         } else {
             val avgDistToExisting = activeCourierOrders.map { existing ->
-                minOf(
-                    GeoUtils.haversineKm(order.pickupLat, order.pickupLon, existing.dropoffLat, existing.dropoffLon),
-                    GeoUtils.haversineKm(order.dropoffLat, order.dropoffLon, existing.dropoffLat, existing.dropoffLon)
-                )
+                val pickupDist = GeoUtils.haversineKm(order.pickupLat, order.pickupLon, existing.dropoffLat, existing.dropoffLon)
+                val dropoffDist = GeoUtils.haversineKm(order.dropoffLat, order.dropoffLon, existing.dropoffLat, existing.dropoffLon)
+                (pickupDist + dropoffDist) / 2.0
             }.average()
             // High synergy if along same corridor (< 3km)
             (25.0 - (avgDistToExisting * 2.8)).roundToInt().coerceIn(4, 25)
         }
 
         // 3. Capacity Fit Score (0..15)
-        val remainingCap = courier.vehicleType.maxWeightKg - courier.currentLoadKg
+        val safeWeightKg = if (order.weightKg.isFinite()) order.weightKg.coerceAtLeast(0.0) else 0.0
+        val remainingCap = (courier.vehicleType.maxWeightKg - courier.currentLoadKg).coerceAtLeast(0.0)
         val capacityScore = when {
-            order.weightKg > remainingCap -> 0
-            order.weightKg <= 15.0 && courier.vehicleType in listOf(VehicleType.MOTO_EXPRESS, VehicleType.CARGO_BIKE) -> 15
-            order.weightKg > 25.0 && courier.vehicleType in listOf(VehicleType.FIORINO_VAN, VehicleType.VAN_REFRIGERADA) -> 15
+            safeWeightKg > remainingCap -> 0
+            safeWeightKg <= 15.0 && courier.vehicleType in listOf(VehicleType.MOTO_EXPRESS, VehicleType.CARGO_BIKE) -> 15
+            safeWeightKg > 25.0 && courier.vehicleType in listOf(VehicleType.FIORINO_VAN, VehicleType.VAN_REFRIGERADA) -> 15
             else -> 11
         }
 

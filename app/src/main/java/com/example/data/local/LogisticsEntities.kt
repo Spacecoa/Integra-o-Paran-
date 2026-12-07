@@ -35,11 +35,11 @@ data class DeliveryOrderEntity(
         dropoffLat = dropoffLat,
         dropoffLon = dropoffLon,
         weightKg = weightKg,
-        urgency = OrderUrgency.valueOf(urgency),
+        urgency = runCatching { OrderUrgency.valueOf(urgency) }.getOrDefault(OrderUrgency.NORMAL),
         regionId = regionId,
         payoutBrl = payoutBrl,
         assignedCourierId = assignedCourierId,
-        status = OrderStatus.valueOf(status),
+        status = runCatching { OrderStatus.valueOf(status) }.getOrDefault(OrderStatus.AGUARDANDO_MATCH),
         pickupCompleted = pickupCompleted,
         dropoffCompleted = dropoffCompleted
     )
@@ -86,7 +86,7 @@ data class CourierEntity(
     fun toDomain(): Courier = Courier(
         id = id,
         name = name,
-        vehicleType = VehicleType.valueOf(vehicleType),
+        vehicleType = runCatching { VehicleType.valueOf(vehicleType) }.getOrDefault(VehicleType.MOTO_EXPRESS),
         plateOrCode = plateOrCode,
         currentLat = currentLat,
         currentLon = currentLon,
@@ -180,3 +180,40 @@ data class OfflineRegionEntity(
         )
     }
 }
+
+@Entity(tableName = "proofs_of_delivery")
+data class ProofOfDeliveryEntity(
+    @PrimaryKey val id: String,
+    val orderId: String,
+    val orderCode: String,
+    val stopType: String,
+    val receiverName: String,
+    val photoUri: String?,
+    val signatureStrokeCount: Int,
+    val timestampMs: Long
+) {
+    fun toDomain(): ProofOfDeliveryRecord = ProofOfDeliveryRecord(
+        id = id,
+        orderId = orderId,
+        orderCode = orderCode,
+        stopType = runCatching { StopType.valueOf(stopType) }.getOrDefault(StopType.ENTREGA),
+        receiverName = receiverName,
+        photoUri = photoUri,
+        signatureStrokeCount = signatureStrokeCount.coerceAtLeast(0),
+        timestampMs = timestampMs
+    )
+
+    companion object {
+        fun fromDomain(record: ProofOfDeliveryRecord): ProofOfDeliveryEntity = ProofOfDeliveryEntity(
+            id = record.id,
+            orderId = record.orderId,
+            orderCode = record.orderCode,
+            stopType = record.stopType.name,
+            receiverName = record.receiverName,
+            photoUri = record.photoUri,
+            signatureStrokeCount = record.signatureStrokeCount,
+            timestampMs = record.timestampMs
+        )
+    }
+}
+

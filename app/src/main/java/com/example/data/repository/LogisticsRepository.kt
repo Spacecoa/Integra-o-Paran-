@@ -22,6 +22,10 @@ class LogisticsRepository(
         list.map { it.toDomain() }
     }
 
+    val proofsOfDelivery: Flow<List<ProofOfDeliveryRecord>> = dao.observeProofsOfDelivery().map { list ->
+        list.map { it.toDomain() }
+    }
+
     val offlineRegions: Flow<List<OfflineMapRegion>> = combine(
         dao.observeOfflineRegions(),
         activeDownloadProgress
@@ -105,9 +109,14 @@ class LogisticsRepository(
         dao.upsertRegion(OfflineRegionEntity.fromDomain(cleared))
     }
 
+    suspend fun saveProofOfDelivery(record: ProofOfDeliveryRecord) {
+        dao.upsertProofOfDelivery(ProofOfDeliveryEntity.fromDomain(record))
+    }
+
     suspend fun resetDemoScenario() {
         dao.upsertCouriers(seedCouriers().map { CourierEntity.fromDomain(it) })
         dao.upsertOrders(seedOrders().map { DeliveryOrderEntity.fromDomain(it) })
+        dao.clearProofsOfDelivery()
     }
 
     private fun seedCouriers(): List<Courier> = listOf(

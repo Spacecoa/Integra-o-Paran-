@@ -187,6 +187,8 @@ data class LiveTelemetryState(
     val journeyProgressByEta: Float = 0f,
     val progressPercent: Int = 0,
     val isUsingOnlineStreetApi: Boolean = false,
+    val rejectedGpsJumpsCount: Int = 0,
+    val lastRejectedJumpKmh: Double = 0.0,
     val timestampMs: Long = System.currentTimeMillis()
 )
 
@@ -210,3 +212,43 @@ data class OfflineMapRegion(
     val downloadProgress: Float = 0f,
     val lastUpdatedMs: Long = 0L
 )
+
+enum class DistanceUnit(
+    val label: String,
+    val speedLabel: String,
+    val factorFromKm: Double
+) {
+    KM("km", "km/h", 1.0),
+    MI("mi", "mph", 0.621371)
+}
+
+enum class CurrencyOption(
+    val code: String,
+    val symbol: String,
+    val rateFromBrl: Double
+) {
+    BRL("BRL", "R$", 1.0),
+    USD("USD", "$", 0.19),
+    EUR("EUR", "€", 0.17)
+}
+
+data class RegionSettings(
+    val distanceUnit: DistanceUnit = DistanceUnit.KM,
+    val currency: CurrencyOption = CurrencyOption.BRL,
+    val timeZoneId: String = "America/Sao_Paulo",
+    val tariffMultiplier: Double = 1.0
+)
+
+data class ProofOfDeliveryRecord(
+    val id: String,
+    val orderId: String,
+    val orderCode: String,
+    val stopType: StopType,
+    val receiverName: String,
+    val photoUri: String? = null,
+    val signatureStrokeCount: Int = 0,
+    val timestampMs: Long = System.currentTimeMillis()
+) {
+    val hasSignature: Boolean get() = signatureStrokeCount > 0
+}
+

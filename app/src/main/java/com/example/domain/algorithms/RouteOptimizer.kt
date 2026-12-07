@@ -189,7 +189,7 @@ object RouteOptimizer {
         distanceKm: Double,
         vehicleType: VehicleType
     ): Double {
-        if (distanceKm <= 0.0) return 0.0
+        if (!distanceKm.isFinite() || distanceKm <= 0.0) return 0.0
         val (baseFee, ratePerKm) = when (vehicleType) {
             VehicleType.CARGO_BIKE -> 10.0 to 2.80
             VehicleType.MOTO_EXPRESS -> 12.0 to 3.60
@@ -301,8 +301,8 @@ object RouteOptimizer {
         while (remaining.isNotEmpty()) {
             val feasible = remaining.filter { stop ->
                 stop.stopType == StopType.COLETA || stop.orderId in pickedOrderIds
-            }
-            val bestNext = feasible.minBy { candidate ->
+            }.ifEmpty { remaining }
+            val bestNext = feasible.minByOrNull { candidate ->
                 val distKm = GeoUtils.haversineKm(current.lat, current.lon, candidate.lat, candidate.lon)
                 val urgencyBoost = when (candidate.urgency) {
                     OrderUrgency.CRITICO -> 0.58
@@ -315,7 +315,7 @@ object RouteOptimizer {
                     RouteObjective.ECONOMICA -> 0.95
                 }
                 distKm * objectiveFactor
-            }
+            } ?: break
             ordered.add(bestNext)
             remaining.remove(bestNext)
             if (bestNext.stopType == StopType.COLETA) {

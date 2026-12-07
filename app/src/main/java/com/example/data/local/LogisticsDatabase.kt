@@ -40,15 +40,25 @@ interface LogisticsDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertRegion(region: OfflineRegionEntity)
+
+    @Query("SELECT * FROM proofs_of_delivery ORDER BY timestampMs DESC")
+    fun observeProofsOfDelivery(): Flow<List<ProofOfDeliveryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertProofOfDelivery(proof: ProofOfDeliveryEntity)
+
+    @Query("DELETE FROM proofs_of_delivery")
+    suspend fun clearProofsOfDelivery()
 }
 
 @Database(
     entities = [
         DeliveryOrderEntity::class,
         CourierEntity::class,
-        OfflineRegionEntity::class
+        OfflineRegionEntity::class,
+        ProofOfDeliveryEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class LogisticsDatabase : RoomDatabase() {

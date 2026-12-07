@@ -49,12 +49,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.data.offline.OfflineMapTileEngine
+import com.example.domain.algorithms.RegionFormatters
 import com.example.domain.model.IncomingDispatchOffer
+import com.example.domain.model.RegionSettings
 import com.example.domain.model.SimulationSpeed
 import com.example.domain.model.StopType
 import com.example.domain.model.VehicleType
 import com.example.ui.LogisticsUiState
+import com.example.ui.components.OperationalChatSheet
 import com.example.ui.components.OsmdroidRouteMap
+import com.example.ui.components.ProofOfDeliverySheet
 import org.osmdroid.views.MapView
 import kotlin.math.roundToInt
 
@@ -63,6 +67,7 @@ import kotlin.math.roundToInt
 fun MapTrackingScreen(
     state: LogisticsUiState,
     tileEngine: OfflineMapTileEngine,
+    userEmail: String?,
     onToggleOfflineMode: (Boolean) -> Unit,
     onSelectCourier: (String) -> Unit,
     onPermissionResult: (Boolean) -> Unit,
@@ -75,9 +80,11 @@ fun MapTrackingScreen(
     onSimulateOffRoute: () -> Unit,
     onRecalculateRoute: () -> Unit,
     onCenterCamera: () -> Unit,
-    onCompleteNextStop: () -> Unit,
+    onCompleteNextStopWithPod: (String, String?, Int) -> Unit,
     onCancelDelivery: (String) -> Unit,
     onInsertUrgentOrder: () -> Unit,
+    onSendChatMessage: (String, String) -> Unit,
+    onSignOut: () -> Unit,
     onResetDemo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -87,6 +94,8 @@ fun MapTrackingScreen(
     var showTestDeck by remember { mutableStateOf(false) }
     var showOverlayMenu by remember { mutableStateOf(false) }
     var showCancelConfirmDialog by remember { mutableStateOf(false) }
+    var showPodSheet by remember { mutableStateOf(false) }
+    var showOpsChatSheet by remember { mutableStateOf(false) }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -313,6 +322,7 @@ fun MapTrackingScreen(
                 state.incomingOffer?.let { offer ->
                     IncomingOfferOverlayCard(
                         offer = offer,
+                        regionSettings = state.regionSettings,
                         onAccept = onAcceptIncomingOffer,
                         onDismiss = onDismissIncomingOffer
                     )
@@ -363,14 +373,41 @@ fun MapTrackingScreen(
             ) {
                 Icon(Icons.Default.MyLocation, contentDescription = "Centralizar mapa")
             }
+            SmallFloatingActionButton(
+                onClick = { showOpsChatSheet = true },
+                shape = CircleShape,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier
+                    .size(48.dp)
+                    .shadow(4.dp, CircleShape)
+                    .testTag("open_ops_chat_fab")
+            ) {
+                BadgedBox(
+                    badge = {
+                        if (state.opsMessages.isNotEmpty()) {
+                            Badge { Text("${state.opsMessages.size}") }
+                        }
+                    }
+                ) {
+                    Icon(Icons.Default.Forum, contentDescription = "Chat operacional com central")
+                }
+            }
         }
 
         // Floating Uber/99 Bottom Delivery Overlay (Status, ETA, Driver Name)
         val nextStop = state.routePlan.stops.firstOrNull()
         val courier = state.activeCourier
-        val arrivalClock = remember(state.telemetry.etaToNextStopMin, state.telemetry.timestampMs) {
-            val etaMs = System.currentTimeMillis() + (state.telemetry.etaToNextStopMin.coerceAtLeast(1) * 60_000L)
-            java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(etaMs))
+        val arrivalClock = remember(
+            state.telemetry.etaToNextStopMin,
+            state.telemetry.timestampMs,
+            state.regionSettings.timeZoneId
+        ) {
+            RegionFormatters.formatArrivalClock(
+                baseTimestampMs = state.telemetry.timestampMs,
+                etaMinutes = state.telemetry.etaToNextStopMin.coerceAtLeast(1),
+                timeZoneId = state.regionSettings.timeZoneId
+            )
         }
         val deliveryStatusText = when {
             state.telemetry.isOffRoute -> "Recalculando trajeto"
@@ -410,7 +447,7 @@ fun MapTrackingScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "AO VIVO • ${state.telemetry.speedKmh.roundToInt()} km/h",
+                            text = "AO VIVO • ${RegionFormatters.formatSpeed(state.telemetry.speedKmh, state.regionSettings)}",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.tertiary
@@ -558,10 +595,10 @@ fun MapTrackingScreen(
                     )
                 }
 
-                // Section 1C: Dynamic Estimated Delivery Cost based on Current Route Distance
+                // Section 1C: Dynamic Estimated Delivery Cost based on Current Route Distance & Region Settings
                 if (nextStop != null && state.routePlan.totalDistanceKm > 0.0) {
-                    val distanceText = "${"%.1f".format(state.routePlan.totalDistanceKm).replace('.', ',')} km"
-                    val costText = "R$ ${"%.2f".format(state.routePlan.estimatedDeliveryCostBrl).replace('.', ',')}"
+                    val distanceText = RegionFormatters.formatDistance(state.routePlan.totalDistanceKm, state.regionSettings)
+                    val costText = RegionFormatters.formatCost(state.routePlan.estimatedDeliveryCostBrl, state.regionSettings)
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -572,53 +609,80 @@ fun MapTrackingScreen(
                             }
                             .testTag("delivery_estimated_cost_row")
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Route,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = "Rota atual • $distanceText",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Text(
-                                    text = "Custo est.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                AnimatedContent(
-                                    targetState = costText,
-                                    transitionSpec = {
-                                        (fadeIn(tween(220)) + slideInVertically { it / 3 }) togetherWith
-                                            (fadeOut(tween(160)) + slideOutVertically { -it / 3 })
-                                    },
-                                    label = "estimated_cost_transition"
-                                ) { formattedCost ->
-                                    Text(
-                                        text = formattedCost,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.testTag("delivery_estimated_cost_value")
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Route,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    Text(
+                                        text = "Rota atual • $distanceText",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(
+                                        text = "Custo est.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    AnimatedContent(
+                                        targetState = costText,
+                                        transitionSpec = {
+                                            (fadeIn(tween(220)) + slideInVertically { it / 3 }) togetherWith
+                                                (fadeOut(tween(160)) + slideOutVertically { -it / 3 })
+                                        },
+                                        label = "estimated_cost_transition"
+                                    ) { formattedCost ->
+                                        Text(
+                                            text = formattedCost,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.secondary,
+                                            modifier = Modifier.testTag("delivery_estimated_cost_value")
+                                        )
+                                    }
+                                }
+                            }
+                            if (state.corridorPrefetchedTilesCount > 0 || state.telemetry.rejectedGpsJumpsCount > 0) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (state.corridorPrefetchedTilesCount > 0) {
+                                        Text(
+                                            text = "Corredor offline: ${state.corridorPrefetchedTilesCount} tiles prontos",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
+                                    if (state.telemetry.rejectedGpsJumpsCount > 0) {
+                                        Text(
+                                            text = "Anti-salto GPS: ${state.telemetry.rejectedGpsJumpsCount} bloqueio(s)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.tertiary
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -686,7 +750,7 @@ fun MapTrackingScreen(
                             }
                             Text(
                                 text = if (nextStop != null) {
-                                    "${courier?.plateOrCode ?: ""} • ${"%.1f".format(state.telemetry.distanceToNextStopKm)} km"
+                                    "${courier?.plateOrCode ?: ""} • ${RegionFormatters.formatDistance(state.telemetry.distanceToNextStopKm, state.regionSettings)}"
                                 } else {
                                     courier?.plateOrCode ?: "Disponível"
                                 },
@@ -702,7 +766,7 @@ fun MapTrackingScreen(
 
                     if (nextStop != null) {
                         Button(
-                            onClick = onCompleteNextStop,
+                            onClick = { showPodSheet = true },
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
@@ -746,6 +810,16 @@ fun MapTrackingScreen(
                             onDismissRequest = { showOverlayMenu = false }
                         ) {
                             DropdownMenuItem(
+                                text = { Text("Chat com a Central") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Forum, contentDescription = null)
+                                },
+                                onClick = {
+                                    showOverlayMenu = false
+                                    showOpsChatSheet = true
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Trocar motorista") },
                                 leadingIcon = {
                                     Icon(Icons.Default.Person, contentDescription = null)
@@ -765,6 +839,16 @@ fun MapTrackingScreen(
                                 onClick = {
                                     showOverlayMenu = false
                                     showTestDeck = !showTestDeck
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Sair da conta Google") },
+                                leadingIcon = {
+                                    Icon(Icons.Default.SwitchAccount, contentDescription = null)
+                                },
+                                onClick = {
+                                    showOverlayMenu = false
+                                    onSignOut()
                                 }
                             )
                             if (nextStop != null) {
@@ -993,11 +1077,44 @@ fun MapTrackingScreen(
             }
         }
     }
+
+    if (showPodSheet && stopToCancel != null) {
+        ProofOfDeliverySheet(
+            stop = stopToCancel,
+            onDismiss = { showPodSheet = false },
+            onConfirmWithPod = { receiverName, photoUri, strokesCount ->
+                showPodSheet = false
+                onCompleteNextStopWithPod(receiverName, photoUri, strokesCount)
+            },
+            onConfirmQuick = {
+                showPodSheet = false
+                onCompleteNextStopWithPod("", null, 0)
+            }
+        )
+    }
+
+    if (showOpsChatSheet) {
+        OperationalChatSheet(
+            messages = state.opsMessages,
+            activeCourierName = state.activeCourier?.name ?: "Motorista",
+            userEmail = userEmail,
+            isCloudSynced = state.isCloudSynced,
+            cloudSyncError = state.cloudSyncError,
+            regionSettings = state.regionSettings,
+            onSendMessage = onSendChatMessage,
+            onSignOut = {
+                showOpsChatSheet = false
+                onSignOut()
+            },
+            onDismiss = { showOpsChatSheet = false }
+        )
+    }
 }
 
 @Composable
 private fun IncomingOfferOverlayCard(
     offer: IncomingDispatchOffer,
+    regionSettings: RegionSettings,
     onAccept: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1020,7 +1137,7 @@ private fun IncomingOfferOverlayCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "R$ ${"%.2f".format(offer.order.payoutBrl)}",
+                    text = RegionFormatters.formatCost(offer.order.payoutBrl, regionSettings),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
