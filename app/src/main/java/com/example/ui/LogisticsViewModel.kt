@@ -32,7 +32,7 @@ class LogisticsViewModel(
     private val repository: LogisticsRepository,
     private val locationTracker: LiveLocationTracker,
     private val cloudRepository: CloudFleetRepository,
-    private val currentUserId: String
+    private val currentUserId: String? = null
 ) : ViewModel() {
 
     private data class ExtraUiParams(
@@ -55,6 +55,7 @@ class LogisticsViewModel(
     private val snackbarMessage = MutableStateFlow<String?>(null)
     private val cloudErrorFlow = MutableStateFlow<String?>(null)
     private val corridorPrefetchState = MutableStateFlow(0 to false)
+    private val localOpsMessagesFlow = MutableStateFlow<List<OperationalChatMessage>>(emptyList())
 
     private var gpsJob: Job? = null
     private var simJob: Job? = null
@@ -67,29 +68,37 @@ class LogisticsViewModel(
     private val journeyBaselineEtaMap = mutableMapOf<String, Double>()
 
     private val safeOpsMessagesFlow: Flow<List<OperationalChatMessage>> =
-        cloudRepository.observeOpsMessages(currentUserId)
-            .catch { error ->
-                val firestoreError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (firestoreError == null && error is CancellationException) throw error
-                val root = firestoreError ?: error
-                Log.w("LogisticsVM", "Erro ao observar chat operacional", root)
-                cloudErrorFlow.value = root.localizedMessage ?: "Sincronização offline temporária"
-                emit(emptyList())
-            }
+        if (currentUserId == null) {
+            localOpsMessagesFlow
+        } else {
+            cloudRepository.observeOpsMessages(currentUserId)
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val root = firestoreError ?: error
+                    Log.w("LogisticsVM", "Erro ao observar chat operacional", root)
+                    cloudErrorFlow.value = root.localizedMessage ?: "Sincronização offline temporária"
+                    emit(emptyList())
+                }
+        }
 
     private val safeCloudDispatchesFlow: Flow<List<DispatchOrderSync>> =
-        cloudRepository.observeDispatches(currentUserId)
-            .catch { error ->
-                val firestoreError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (firestoreError == null && error is CancellationException) throw error
-                val root = firestoreError ?: error
-                Log.w("LogisticsVM", "Erro ao observar corridas na nuvem", root)
-                emit(emptyList())
-            }
+        if (currentUserId == null) {
+            flowOf(emptyList())
+        } else {
+            cloudRepository.observeDispatches(currentUserId)
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val root = firestoreError ?: error
+                    Log.w("LogisticsVM", "Erro ao observar corridas na nuvem", root)
+                    emit(emptyList())
+                }
+        }
 
     private val extraParamsFlow: Flow<ExtraUiParams> = combine(
         preferences.regionSettings,
@@ -255,7 +264,7 @@ class LogisticsViewModel(
             opsMessages = extra.opsMessages,
             cloudDispatches = extra.cloudDispatches,
             cloudSyncError = extra.cloudError,
-            isCloudSynced = extra.cloudError == null && (extra.cloudDispatches.isNotEmpty() || extra.opsMessages.isNotEmpty()),
+            isCloudSynced = currentUserId != null && extra.cloudError == null && (extra.cloudDispatches.isNotEmpty() || extra.opsMessages.isNotEmpty()),
             activeCourierId = activeCourier?.id ?: selectedCourierId,
             offlineModeEnabled = offlineMode,
             use2OptOptimization = use2Opt,
@@ -281,11 +290,12 @@ class LogisticsViewModel(
     init {
         viewModelScope.launch {
             repository.ensureSeedData()
+            val uid = currentUserId ?: return@launch
             val couriers = repository.couriers.first()
             val orders = repository.orders.first()
-            couriers.forEach { cloudRepository.syncCourierUnit(currentUserId, it) }
+            couriers.forEach { cloudRepository.syncCourierUnit(uid, it) }
             orders.filter { it.status != OrderStatus.ENTREGUE }.take(4).forEach { order ->
-                cloudRepository.syncOrderState(currentUserId, order, order.payoutBrl * 0.72, false, null)
+                cloudRepository.syncOrderState(uid, order, order.payoutBrl * 0.72, false, null)
             }
         }
     }
@@ -463,13 +473,14 @@ class LogisticsViewModel(
         bearingDeg: Double,
         speedKmh: Double
     ) {
+        val uid = currentUserId ?: return
         val now = System.currentTimeMillis()
         if (now - lastCloudTelemetrySyncMs < 4000L) return
         lastCloudTelemetrySyncMs = now
         val courier = uiState.value.activeCourier ?: return
         viewModelScope.launch {
             cloudRepository.syncCourierUnit(
-                currentUserId,
+                uid,
                 courier.copy(
                     currentLat = point.lat,
                     currentLon = point.lon,
@@ -631,8 +642,13 @@ class LogisticsViewModel(
                 status = OrderStatus.DESPACHADO
             )
             repository.upsertOrder(assigned)
-            cloudRepository.syncOrderState(currentUserId, assigned, assigned.payoutBrl * 0.78, false, null)
-            snackbarMessage.value = "Corrida ${assigned.code} aceita e sincronizada na nuvem!"
+            val uid = currentUserId
+            if (uid != null) {
+                cloudRepository.syncOrderState(uid, assigned, assigned.payoutBrl * 0.78, false, null)
+                snackbarMessage.value = "Corrida ${assigned.code} aceita e sincronizada na nuvem!"
+            } else {
+                snackbarMessage.value = "Corrida ${assigned.code} aceita!"
+            }
         }
     }
 
@@ -736,7 +752,9 @@ class LogisticsViewModel(
             val assignedNow = repository.assignOrderToCourier(order, courierId)
             if (!assignedNow) return@launch
             val assigned = order.copy(assignedCourierId = courierId, status = OrderStatus.DESPACHADO)
-            cloudRepository.syncOrderState(currentUserId, assigned, order.payoutBrl * 0.78, false, null)
+            currentUserId?.let { uid ->
+                cloudRepository.syncOrderState(uid, assigned, order.payoutBrl * 0.78, false, null)
+            }
             val courierName = uiState.value.couriers.find { it.id == courierId }?.name ?: courierId
             snackbarMessage.value = "Pedido ${order.code} intermediado para $courierName."
         }
@@ -761,15 +779,21 @@ class LogisticsViewModel(
             }
             for ((_, match) in plan) {
                 repository.assignOrderToCourier(match.order, match.courier.id)
-                cloudRepository.syncOrderState(
-                    currentUserId,
-                    match.order.copy(assignedCourierId = match.courier.id, status = OrderStatus.DESPACHADO),
-                    match.order.payoutBrl * 0.78,
-                    false,
-                    null
-                )
+                currentUserId?.let { uid ->
+                    cloudRepository.syncOrderState(
+                        uid,
+                        match.order.copy(assignedCourierId = match.courier.id, status = OrderStatus.DESPACHADO),
+                        match.order.payoutBrl * 0.78,
+                        false,
+                        null
+                    )
+                }
             }
-            snackbarMessage.value = "${plan.size} pedidos despachados e sincronizados."
+            snackbarMessage.value = if (currentUserId != null) {
+                "${plan.size} pedidos despachados e sincronizados."
+            } else {
+                "${plan.size} pedidos despachados."
+            }
         }
     }
 
@@ -803,7 +827,9 @@ class LogisticsViewModel(
                 payoutBrl = payout
             )
             repository.upsertOrder(newOrder)
-            cloudRepository.syncOrderState(currentUserId, newOrder, payout * 0.75, false, null)
+            currentUserId?.let { uid ->
+                cloudRepository.syncOrderState(uid, newOrder, payout * 0.75, false, null)
+            }
             snackbarMessage.value = "Pedido ${newOrder.code} adicionado à fila."
         }
     }
@@ -829,7 +855,9 @@ class LogisticsViewModel(
                 status = OrderStatus.DESPACHADO
             )
             repository.upsertOrder(urgentOrder)
-            cloudRepository.syncOrderState(currentUserId, urgentOrder, 56.0, false, null)
+            currentUserId?.let { uid ->
+                cloudRepository.syncOrderState(uid, urgentOrder, 56.0, false, null)
+            }
             snackbarMessage.value = "Pedido crítico ${urgentOrder.code} inserido na rota!"
         }
     }
@@ -936,13 +964,15 @@ class LogisticsViewModel(
             )
         }
 
-        cloudRepository.syncOrderState(
-            userId = currentUserId,
-            order = updatedOrder,
-            estimatedCostBrl = if (stop.stopType == StopType.ENTREGA) computedCost else snapshot.routePlan.estimatedDeliveryCostBrl,
-            podRecorded = hasPod,
-            podReceiverName = if (hasPod) cleanReceiver else null
-        )
+        currentUserId?.let { uid ->
+            cloudRepository.syncOrderState(
+                userId = uid,
+                order = updatedOrder,
+                estimatedCostBrl = if (stop.stopType == StopType.ENTREGA) computedCost else snapshot.routePlan.estimatedDeliveryCostBrl,
+                podRecorded = hasPod,
+                podReceiverName = if (hasPod) cleanReceiver else null
+            )
+        }
         return true
     }
 
@@ -958,7 +988,9 @@ class LogisticsViewModel(
             lastOsrmKey = ""
             simProgress = 0.0
             repository.upsertOrder(cancelled)
-            cloudRepository.syncOrderState(currentUserId, cancelled, 0.0, false, null)
+            currentUserId?.let { uid ->
+                cloudRepository.syncOrderState(uid, cancelled, 0.0, false, null)
+            }
             snackbarMessage.value = "Entrega ${order.code} cancelada e devolvida à fila."
         }
     }
@@ -967,8 +999,25 @@ class LogisticsViewModel(
         viewModelScope.launch {
             val courier = uiState.value.activeCourier
             val senderName = if (senderRole == "CENTRAL") "Central RotaGrid" else (courier?.name ?: "Motorista")
+            val uid = currentUserId
+            if (uid == null) {
+                val cleanBody = body.trim().take(280)
+                if (cleanBody.isNotEmpty()) {
+                    localOpsMessagesFlow.update { current ->
+                        current + OperationalChatMessage(
+                            id = "local_${System.currentTimeMillis()}",
+                            senderRole = senderRole,
+                            senderName = senderName,
+                            courierId = courier?.id ?: "c1",
+                            body = cleanBody,
+                            createdAt = com.google.firebase.Timestamp.now()
+                        )
+                    }
+                }
+                return@launch
+            }
             val res = cloudRepository.sendOpsMessage(
-                userId = currentUserId,
+                userId = uid,
                 senderRole = senderRole,
                 senderName = senderName,
                 courierId = courier?.id ?: "c1",

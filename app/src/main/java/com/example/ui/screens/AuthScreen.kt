@@ -42,6 +42,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun AuthScreen(
     onAuthSuccess: () -> Unit,
+    onContinueWithoutLogin: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -49,23 +50,7 @@ fun AuthScreen(
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var isLoading by remember { mutableStateOf(false) }
-    var isCheckingSession by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            scope = scope,
-            onAuthSuccess = {
-                isCheckingSession = false
-                onAuthSuccess()
-            },
-            onUnauthenticated = {
-                isCheckingSession = false
-            }
-        )
-    }
 
     Box(
         modifier = modifier
@@ -158,14 +143,14 @@ fun AuthScreen(
                             }
                         )
                     },
-                    enabled = !isLoading && !isCheckingSession,
+                    enabled = !isLoading,
                     shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
                         .testTag("google_sign_in_button")
                 ) {
-                    if (isLoading || isCheckingSession) {
+                    if (isLoading) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
                             color = MaterialTheme.colorScheme.onPrimary,
@@ -176,6 +161,21 @@ fun AuthScreen(
                             text = "Entrar com Google",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                if (onContinueWithoutLogin != null) {
+                    TextButton(
+                        onClick = onContinueWithoutLogin,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("continue_without_login_button")
+                    ) {
+                        Text(
+                            text = "Continuar em modo de teste local",
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }

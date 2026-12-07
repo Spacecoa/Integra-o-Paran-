@@ -61,10 +61,11 @@
 - Interruptor **Forçar Modo Offline** (corta chamadas externas e comprova operação 100% local) e **Modo Noturno**.
 - **Configuração Multi-Região e Multi-Fuso (`RegionSettings` + `AppPreferences`)**: escolha persistida em `DataStore` para unidade de distância (`km` / `mi`), moeda (`BRL R$` / `USD $` / `EUR €`), fuso horário dos relógios de ETA (`America/Sao_Paulo`, `America/New_York`, `Europe/Lisbon`, `UTC`) e multiplicador tarifário regional (`0.7x` a `2.0x`).
 
-### Chat Operacional e Conta Google (`CloudFleetRepository` & `AuthScreen`)
-- **Login com Google via Jetpack Credential Manager**: fluxo autenticado sem senhas locais usando `GetGoogleIdOption` / `GetSignInWithGoogleOption` conectado ao Firebase Authentication (`AuthScreen`).
-- **Sincronização em Tempo Real com Firebase Firestore**: espelha automaticamente unidades da frota (`fleet_units`), pedidos despachados/entregues (`dispatch_sync`) e mensagens operacionais (`ops_messages`) sob regras estritas por usuário (`users/{userId}/...`).
-- **Chat Operacional Motorista ↔ Central (`OperationalChatSheet`)**: modal em tempo real com alternância de papel (`Motorista` / `Central`), respostas rápidas pré-configuradas e opção segura de troca de conta / logout.
+### Modo de Teste Local Imediato, Chat Operacional e Conta Google (`MainActivity`, `CloudFleetRepository` & `AuthScreen`)
+- **Entrada Direta sem Bloqueio de Autenticação**: o aplicativo abre diretamente no painel operacional (`MapTrackingScreen`) com persistência completa no **Room** e canal local de mensagens no chat operacional (`localOpsMessagesFlow`), permitindo testar todas as telas, simulações em tempo real, despacho e histórico sem exigir login Google prévio.
+- **Login Opcional com Google via Jetpack Credential Manager**: quando o operador desejar sincronizar com a nuvem, o botão **"Conectar conta Google"** (disponível no menu `⋮` do mapa e no cabeçalho do Chat Operacional) abre a tela `AuthScreen` de forma não bloqueante usando `GetSignInWithGoogleOption` conectado ao Firebase Authentication.
+- **Sincronização Segura em Tempo Real com Firebase Firestore**: todas as leituras e gravações no Firestore permanecem estritamente protegidas atrás de uma sessão Google autenticada (`currentUserId != null`), espelhando unidades da frota (`fleet_units`), pedidos (`dispatch_sync`) e mensagens (`ops_messages`) sob regras por usuário (`users/{userId}/...`).
+- **Chat Operacional Motorista ↔ Central (`OperationalChatSheet`)**: modal em tempo real com alternância de papel (`Motorista` / `Central`), respostas rápidas pré-configuradas (em memória no modo de teste local ou em nuvem quando conectado) e troca de conta / logout.
 
 ### Histórico de Viagens e Dashboard Analítico (`TripHistoryScreen`, `TripDashboardCharts` & `TripHistoryAnalytics`)
 - **Aba dedicada `Histórico`** na navegação principal (`NavigationBar` e `NavigationRail`) listando todas as entregas concluídas em ordem cronológica decrescente.

@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.CloudDone
@@ -30,10 +31,12 @@ fun OperationalChatSheet(
     messages: List<OperationalChatMessage>,
     activeCourierName: String,
     userEmail: String?,
+    isGoogleSignedIn: Boolean,
     isCloudSynced: Boolean,
     cloudSyncError: String?,
     regionSettings: RegionSettings,
     onSendMessage: (senderRole: String, body: String) -> Unit,
+    onSignIn: () -> Unit,
     onSignOut: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -79,26 +82,47 @@ fun OperationalChatSheet(
                             tint = if (isCloudSynced) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = userEmail ?: activeCourierName,
+                            text = if (isGoogleSignedIn) {
+                                userEmail ?: activeCourierName
+                            } else {
+                                "$activeCourierName • Modo Teste Local"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
-                TextButton(
-                    onClick = onSignOut,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("cloud_sign_out_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Logout,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Sair")
+                if (isGoogleSignedIn) {
+                    TextButton(
+                        onClick = onSignOut,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("cloud_sign_out_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Logout,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Sair")
+                    }
+                } else {
+                    TextButton(
+                        onClick = onSignIn,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("cloud_sign_in_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Login,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Conectar Google")
+                    }
                 }
             }
 
@@ -151,7 +175,11 @@ fun OperationalChatSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Nenhuma mensagem enviada. Use os atalhos abaixo para iniciar o canal em nuvem.",
+                            text = if (isGoogleSignedIn) {
+                                "Nenhuma mensagem enviada. Use os atalhos abaixo para iniciar o canal em nuvem."
+                            } else {
+                                "Modo de teste local ativo. Use os atalhos abaixo para testar mensagens sem login Google."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

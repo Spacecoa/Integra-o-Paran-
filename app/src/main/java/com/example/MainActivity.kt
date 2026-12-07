@@ -3,6 +3,7 @@ package com.example
 import android.app.Application
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
@@ -83,32 +84,47 @@ class MainActivity : ComponentActivity() {
 private fun RotaGridAppRoot(auth: FirebaseAuth = Firebase.auth) {
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
     val user = currentUser
+    var showOptionalAuthScreen by remember { mutableStateOf(false) }
 
-    if (user == null) {
-        RotaGridTheme(darkTheme = false) {
-            AuthScreen(onAuthSuccess = {})
+    LaunchedEffect(user?.uid) {
+        if (user != null) {
+            showOptionalAuthScreen = false
         }
-    } else {
-        key(user.uid) {
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        key(user?.uid ?: "local_test_session") {
             MainAuthenticatedContent(
-                currentUserId = user.uid,
-                userEmail = user.email
+                currentUserId = user?.uid,
+                userEmail = user?.email,
+                onRequestSignIn = { showOptionalAuthScreen = true }
             )
+        }
+
+        if (showOptionalAuthScreen) {
+            BackHandler { showOptionalAuthScreen = false }
+            RotaGridTheme(darkTheme = false) {
+                AuthScreen(
+                    onAuthSuccess = { showOptionalAuthScreen = false },
+                    onContinueWithoutLogin = { showOptionalAuthScreen = false }
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun MainAuthenticatedContent(
-    currentUserId: String,
-    userEmail: String?
+    currentUserId: String?,
+    userEmail: String?,
+    onRequestSignIn: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     val viewModel: LogisticsViewModel = viewModel(
-        key = currentUserId,
+        key = currentUserId ?: "local_test_session",
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
@@ -266,6 +282,7 @@ private fun MainAuthenticatedContent(
                                 state = state,
                                 tileEngine = viewModel.tileEngine,
                                 userEmail = userEmail,
+                                isGoogleSignedIn = currentUserId != null,
                                 onToggleOfflineMode = viewModel::toggleOfflineMode,
                                 onSelectCourier = viewModel::selectCourier,
                                 onPermissionResult = viewModel::onLocationPermissionResult,
@@ -282,6 +299,7 @@ private fun MainAuthenticatedContent(
                                 onCancelDelivery = viewModel::cancelActiveDelivery,
                                 onInsertUrgentOrder = viewModel::insertUrgentOrderMidRoute,
                                 onSendChatMessage = viewModel::sendOperationalChatMessage,
+                                onSignIn = onRequestSignIn,
                                 onSignOut = handleSignOut,
                                 onResetDemo = viewModel::resetDemoScenario
                             )

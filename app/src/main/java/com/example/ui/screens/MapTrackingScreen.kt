@@ -68,6 +68,7 @@ fun MapTrackingScreen(
     state: LogisticsUiState,
     tileEngine: OfflineMapTileEngine,
     userEmail: String?,
+    isGoogleSignedIn: Boolean,
     onToggleOfflineMode: (Boolean) -> Unit,
     onSelectCourier: (String) -> Unit,
     onPermissionResult: (Boolean) -> Unit,
@@ -84,6 +85,7 @@ fun MapTrackingScreen(
     onCancelDelivery: (String) -> Unit,
     onInsertUrgentOrder: () -> Unit,
     onSendChatMessage: (String, String) -> Unit,
+    onSignIn: () -> Unit,
     onSignOut: () -> Unit,
     onResetDemo: () -> Unit,
     modifier: Modifier = Modifier
@@ -876,13 +878,15 @@ fun MapTrackingScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Sair da conta Google") },
+                                text = {
+                                    Text(if (isGoogleSignedIn) "Sair da conta Google" else "Conectar conta Google")
+                                },
                                 leadingIcon = {
                                     Icon(Icons.Default.SwitchAccount, contentDescription = null)
                                 },
                                 onClick = {
                                     showOverlayMenu = false
-                                    onSignOut()
+                                    if (isGoogleSignedIn) onSignOut() else onSignIn()
                                 }
                             )
                             if (nextStop != null) {
@@ -1111,10 +1115,15 @@ fun MapTrackingScreen(
             messages = state.opsMessages,
             activeCourierName = state.activeCourier?.name ?: "Motorista",
             userEmail = userEmail,
+            isGoogleSignedIn = isGoogleSignedIn,
             isCloudSynced = state.isCloudSynced,
             cloudSyncError = state.cloudSyncError,
             regionSettings = state.regionSettings,
             onSendMessage = onSendChatMessage,
+            onSignIn = {
+                showOpsChatSheet = false
+                onSignIn()
+            },
             onSignOut = {
                 showOpsChatSheet = false
                 onSignOut()

@@ -273,6 +273,27 @@ class UsabilityAndCujAuditTest {
         assertTrue("MainActivity deve configurar rota HISTORY", mainActivity.contains("HISTORY(\"history\", \"Histórico\""))
         assertTrue("MainActivity deve suportar tablet NavigationRail", mainActivity.contains("NavigationRail"))
         assertTrue("MainActivity deve ter badge na aba de Pedidos", mainActivity.contains("BadgedBox"))
+        assertTrue(
+            "MainActivity deve iniciar direto no modo local de testes sem bloquear pelo login Google",
+            mainActivity.contains("local_test_session") &&
+                mainActivity.contains("onContinueWithoutLogin") &&
+                !mainActivity.contains("if (user == null)")
+        )
+
+        val viewModelText = File(root, "app/src/main/java/com/example/ui/LogisticsViewModel.kt").readText()
+        assertTrue(
+            "LogisticsViewModel deve manter Firestore opcional com fallback local sem erros de permissão",
+            viewModelText.contains("private val currentUserId: String? = null") &&
+                viewModelText.contains("localOpsMessagesFlow") &&
+                viewModelText.contains("val uid = currentUserId ?: return")
+        )
+
+        val chatSheetText = File(root, "app/src/main/java/com/example/ui/components/OperationalChatSheet.kt").readText()
+        assertTrue(
+            "OperationalChatSheet deve oferecer conexão Google opcional quando estiver em modo de teste local",
+            chatSheetText.contains("cloud_sign_in_button") &&
+                chatSheetText.contains("Conectar Google")
+        )
 
         val screensDir = File(root, "app/src/main/java/com/example/ui/screens")
         val componentsDir = File(root, "app/src/main/java/com/example/ui/components")
