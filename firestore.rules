@@ -51,10 +51,20 @@ service cloud.firestore {
         data.estimatedCostBrl is number && data.estimatedCostBrl >= 0 && data.estimatedCostBrl <= 50000 &&
         data.pickupDone is bool &&
         data.dropoffDone is bool &&
+        (data.status != 'ENTREGUE' || (data.pickupDone == true && data.dropoffDone == true)) &&
         data.podRecorded is bool &&
         (!('podReceiverName' in data) || (data.podReceiverName is string && data.podReceiverName.size() <= 80)) &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStatusTransition(prev, next) {
+      return prev.status != 'ENTREGUE' && (
+        next.status == prev.status ||
+        (prev.status == 'AGUARDANDO_MATCH' && next.status == 'DESPACHADO') ||
+        (prev.status == 'DESPACHADO' && next.status in ['EM_TRANSITO', 'AGUARDANDO_MATCH']) ||
+        (prev.status == 'EM_TRANSITO' && next.status in ['ENTREGUE', 'AGUARDANDO_MATCH'])
+      );
     }
 
     function isValidOpsMessage(data, userId) {
@@ -117,14 +127,14 @@ service cloud.firestore {
       allow update: if isOwner(userId) &&
         isValidId(orderId) &&
         isValidDispatchOrder(incoming(), userId) &&
+        isValidStatusTransition(existing(), incoming()) &&
         incoming().userId == existing().userId &&
         incoming().createdAt == existing().createdAt &&
-        existing().status != 'ENTREGUE' &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'status', 'assignedCourierId', 'estimatedCostBrl',
           'pickupDone', 'dropoffDone', 'podRecorded', 'podReceiverName', 'updatedAt'
         ]);
-      allow delete: if isOwner(userId) && isValidId(orderId);
+      allow delete: if isOwner(userId) && isValidId(orderId) && existing().status != 'ENTREGUE';
     }
 
     match /users/{userId}/ops_messages/{messageId} {

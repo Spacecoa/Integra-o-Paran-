@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -133,6 +134,7 @@ fun OperationalChatSheet(
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(210.dp)
@@ -169,7 +171,11 @@ fun OperationalChatSheet(
                                     } else {
                                         MaterialTheme.colorScheme.surface
                                     },
-                                    shadowElevation = 1.dp
+                                    border = if (isDriver) {
+                                        null
+                                    } else {
+                                        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                    }
                                 ) {
                                     Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                                         val timeMs = msg.createdAt?.toDate()?.time ?: System.currentTimeMillis()

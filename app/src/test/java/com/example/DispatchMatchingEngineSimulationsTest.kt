@@ -159,4 +159,61 @@ class DispatchMatchingEngineSimulationsTest {
             assertEquals(3, farScore.offlineReadinessScore)
         }
     }
+
+    @Test
+    fun simulateOverloadedTopCandidateDoesNotBlockVanRecommendation() {
+        val overloadedMoto = Courier(
+            id = "moto_top",
+            name = "Moto Próxima Lotada",
+            vehicleType = VehicleType.MOTO_EXPRESS,
+            plateOrCode = "M-99",
+            currentLat = -23.5614,
+            currentLon = -46.6559,
+            headingDeg = 0.0,
+            speedKmh = 45.0,
+            currentLoadKg = 25.0, // só 5 kg livre
+            rating = 4.95,
+            offlineRegionsReady = setOf("centro_paulista")
+        )
+        val capableVan = Courier(
+            id = "van_fit",
+            name = "Van Capacidade Livre",
+            vehicleType = VehicleType.FIORINO_VAN,
+            plateOrCode = "V-12",
+            currentLat = -23.6200,
+            currentLon = -46.7200,
+            headingDeg = 0.0,
+            speedKmh = 35.0,
+            currentLoadKg = 10.0,
+            rating = 4.9,
+            offlineRegionsReady = emptySet()
+        )
+        val heavyOrder = DeliveryOrder(
+            id = "ord_heavy",
+            code = "HV-1",
+            clientName = "Atacadista Sul",
+            pickupLabel = "Paulista",
+            dropoffLabel = "Moema",
+            pickupLat = -23.5614,
+            pickupLon = -46.6559,
+            dropoffLat = -23.6004,
+            dropoffLon = -46.6626,
+            weightKg = 12.0,
+            urgency = OrderUrgency.CRITICO,
+            regionId = "centro_paulista",
+            payoutBrl = 85.0
+        )
+
+        val ranked = DispatchMatchingEngine.rankCandidatesForOrder(heavyOrder, listOf(overloadedMoto, capableVan))
+        assertEquals(2, ranked.size)
+        // Moto pode ficar no topo por proximidade/offline, mas tem capacityFitScore == 0 e não pode ser recomendada
+        assertEquals("moto_top", ranked.first().courier.id)
+        assertEquals(0, ranked.first().breakdown.capacityFitScore)
+        assertFalse(ranked.first().isRecommended)
+
+        // A van com capacidade real deve receber a recomendação
+        val vanCandidate = ranked.first { it.courier.id == "van_fit" }
+        assertTrue(vanCandidate.breakdown.capacityFitScore > 0)
+        assertTrue(vanCandidate.isRecommended)
+    }
 }

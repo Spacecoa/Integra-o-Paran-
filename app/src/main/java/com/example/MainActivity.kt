@@ -175,32 +175,36 @@ private fun MainAuthenticatedContent(
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 bottomBar = {
                     if (!useRail) {
-                        NavigationBar(
-                            windowInsets = WindowInsets.navigationBars,
-                            containerColor = MaterialTheme.colorScheme.surface
-                        ) {
-                            AppDestination.entries.forEach { dest ->
-                                val selected = currentRoute == dest.route
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { navigateTo(dest.route) },
-                                    modifier = Modifier.testTag(dest.testTag),
-                                    icon = {
-                                        BadgedBox(
-                                            badge = {
-                                                if (dest == AppDestination.DISPATCH && state.pendingOrders.isNotEmpty()) {
-                                                    Badge { Text("${state.pendingOrders.size}") }
+                        Column {
+                            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
+                            NavigationBar(
+                                windowInsets = WindowInsets.navigationBars,
+                                tonalElevation = 0.dp,
+                                containerColor = MaterialTheme.colorScheme.surface
+                            ) {
+                                AppDestination.entries.forEach { dest ->
+                                    val selected = currentRoute == dest.route
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { navigateTo(dest.route) },
+                                        modifier = Modifier.testTag(dest.testTag),
+                                        icon = {
+                                            BadgedBox(
+                                                badge = {
+                                                    if (dest == AppDestination.DISPATCH && state.pendingOrders.isNotEmpty()) {
+                                                        Badge { Text("${state.pendingOrders.size}") }
+                                                    }
                                                 }
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                                    contentDescription = dest.label
+                                                )
                                             }
-                                        ) {
-                                            Icon(
-                                                imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                                contentDescription = dest.label
-                                            )
-                                        }
-                                    },
-                                    label = { Text(dest.label) }
-                                )
+                                        },
+                                        label = { Text(dest.label) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -232,6 +236,7 @@ private fun MainAuthenticatedContent(
                                 )
                             }
                         }
+                        VerticalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
                     }
 
                     NavHost(

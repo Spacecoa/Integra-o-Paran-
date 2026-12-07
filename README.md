@@ -23,20 +23,20 @@
 
 ## 1. Capacidades do Aplicativo
 
-### Mapa ao Vivo e Sobreposição Uber/99 (`MapTrackingScreen` & `OsmdroidRouteMap`)
-- **Visualização em tela cheia** usando `OSMDroid` com tiles gratuitos de ruas e controles circulares de zoom e centralização.
+### Mapa ao Vivo e Sobreposição Minimalista (`MapTrackingScreen` & `OsmdroidRouteMap`)
+- **Visualização em tela cheia** usando `OSMDroid` com tiles gratuitos de ruas, bordas finas (`1.dp`) de alto contraste sem sombras pesadas e **cápsula vertical consolidada** de zoom (`+` / `−`) e centralização, deixando o mapa e os artefatos da rota em primeiro plano.
 - **Marcadores customizados no mapa (`OsmdroidRouteMap`)**:
   - **Ponto de Partida (`PARTIDA`)**: pino verde esmeralda com anel concêntrico de origem que permanece ancorado no local inicial da entrega mesmo após a coleta (conectado ao veículo por linha tracejada de trecho concluído).
   - **Localização Atual do Veículo**: marcador direcional com aura GPS (azul em rota / vermelho em desvio), cone frontal de direção rotacionado pelo azimute em tempo real e silhueta superior específica do veículo (`Moto Express`, `Bike Cargo`, `Fiorino Utilitário` ou `Van Refrigerada`).
-  - **Destino Final (`DESTINO`)**: pino escuro estilo Uber/99 com bandeira quadriculada de chegada, mantendo pinos numerados exclusivos para paradas intermediárias sem sobreposição.
-- **Sobreposição inferior flutuante** (`delivery_bottom_overlay`) contendo:
+  - **Destino Final (`DESTINO`)**: pino escuro minimalista com bandeira quadriculada de chegada, enquanto nós do grafo A* e outros entregadores usam marcação discreta para máxima legibilidade da rota ativa.
+- **Sobreposição inferior compacta** (`delivery_bottom_overlay`) com borda fina e altura enxuta contendo:
   - **Indicador animado com pulsação contínua** (`AnimatedStatusBeacon`: halo expansivo com fade + núcleo pulsante) sinalizando rastreamento ativo em tempo real.
   - **Transições suaves** (`AnimatedContent` e `animateColorAsState`) para mudança de status (*A caminho da coleta*, *Em trânsito para entrega*, *Recalculando trajeto*, *Entregas concluídas*).
   - **ETA em destaque** com tempo restante em minutos e horário previsto de chegada (`Chegada HH:mm`).
   - **Barra de progresso visual dinâmica baseada no ETA** (`DeliveryJourneyProgressBar`): exibe percentual concluído do trajeto e ETA total restante em tempo real até atingir `100%` na entrega final.
-  - **Custo estimado da entrega baseado na distância da rota**: linha dinâmica mostrando a distância da rota atual (`km`) e o custo estimado (`R$`), recalculado automaticamente sempre que o trajeto muda.
+  - **Custo estimado da entrega baseado na distância da rota**: linha direta e limpa mostrando a distância da rota atual (`km`/`mi`) e o custo estimado, recalculado automaticamente sempre que o trajeto muda.
   - **Cartão do motorista** com iniciais, nome completo, nota (`★`), código do veículo, distância até a próxima parada e ação rápida (`Coletar` / `Entregar`).
-  - **Menu discreto de opções (`⋮`)** dentro da sobreposição com troca de motorista, painel de testes, **Chat Operacional Motorista–Central** e opção **"Cancelar entrega"** protegida por diálogo de confirmação (`AlertDialog`), evitando cliques acidentais e devolvendo o pedido à fila de intermediação.
+  - **Menu discreto de opções (`⋮`)** dentro da sobreposição com troca de motorista, alternância do painel de testes em tempo real (*"Testes em tempo real"*), **Chat Operacional Motorista–Central** e opção **"Cancelar entrega"** protegida por diálogo de confirmação (`AlertDialog`), evitando cliques acidentais e devolvendo o pedido à fila de intermediação.
 - **Filtro Ativo Anti-Salto GPS ao Vivo (`LiveLocationTracker.evaluateGpsReading`)**:
   - Valida precisão horizontal (`<= 150 m`), coordenadas finitas na Terra e velocidade aparente (`<= 180 km/h`) diretamente no fluxo real de GPS antes de atualizar a polilinha ou disparar falsos desvios, contabilizando saltos bloqueados na telemetria.
 - **Comprovante Digital de Entrega — POD (`ProofOfDeliverySheet`)**:
@@ -44,7 +44,7 @@
 
 ### Intermediação de Pedidos (`DispatchBrokerageScreen`)
 - Fila de pedidos pendentes no formato de cartões de oferta limpos (valor convertido na moeda regional, urgência, pontuação de match `%` e conector vertical **Coleta `●` → Entrega `■`**).
-- **Auto-Despacho Ótimo em 1 toque**: distribui todos os pedidos pendentes respeitando capacidade restante (`kg`) de cada veículo e maximizando o score global.
+- **Auto-Despacho Guloso em 1 toque**: distribui os pedidos pendentes em ordem de prioridade respeitando a capacidade restante (`kg`) simulada na rodada e selecionando o maior score por etapa.
 - **Divulgação progressiva**: expansor *"Ver score do algoritmo e opções"* exibindo o detalhamento completo dos critérios (`Proximidade`, `Lote`, `Carga`, `Offline`) e candidatos alternativos.
 - **Criação de novos pedidos** via bottom sheet com escolha de hubs de coleta/entrega, peso e nível de SLA (`Padrão`, `Expresso`, `Crítico SLA`).
 
@@ -179,9 +179,9 @@ Para cada par $(\text{Pedido}, \text{Entregador})$, o motor calcula uma pontuaç
 | **4. Urgência & Fit de SLA** | **15 pts** | $\text{ETA}_{\text{coleta}} = \max\left(2,\; \operatorname{round}\left(\frac{\text{deadhead}}{36{,}0 \cdot m_{\text{veículo}}} \times 60\right)\right)$<br>`CRITICO`: **15 pts** se Moto Express e $\text{ETA} \le 12\text{ min}$, senão **10**.<br>`EXPRESSO`: **14 pts** se $\text{ETA} \le 18\text{ min}$, senão **9**.<br>`NORMAL`: **12 pts**. |
 | **5. Prontidão de Mapa Offline** | **10 pts** | **10 pts** se a região de destino já está em cache offline no entregador ou dispositivo; caso contrário, **3 pts**. |
 
-**Auto-Despacho Ótimo (`computeAutoDispatchPlan`)**:
+**Auto-Despacho Guloso (`computeAutoDispatchPlan`)**:
 1. Ordena os pedidos pendentes por $\text{peso}_{\text{urgência}}$ decrescente e depois por valor (`payoutBrl`) decrescente.
-2. Para cada pedido, filtra entregadores disponíveis cuja carga acumulada projetada respeita `maxWeightKg`, recalcula `scorePair` considerando os pedidos já alocados na mesma rodada (capturando sinergia de lote em tempo real) e atribui ao candidato de maior pontuação.
+2. Para cada pedido, filtra entregadores disponíveis cuja carga acumulada projetada respeita `maxWeightKg`, recalcula `scorePair` usando a carga simulada atualizada da rodada e os pedidos já alocados, e atribui heuristicamente ao candidato de maior pontuação.
 
 ---
 
@@ -257,7 +257,7 @@ app/src/main/java/com/example/
 │       ├── GeoUtils.kt                    # Haversine, azimute, distância à polilinha e interpolação
 │       ├── OfflineRoadRouter.kt           # Grafo viário local e busca A* multiobjetivo
 │       ├── RouteOptimizer.kt              # Nearest-Neighbor, 2-Opt com precedência e enriquecimento OSRM
-│       ├── DispatchMatchingEngine.kt      # Motor multifator (0–100 pts) e auto-despacho ótimo
+│       ├── DispatchMatchingEngine.kt      # Motor multifator (0–100 pts) e auto-despacho guloso
 │       └── RegionFormatters.kt            # Formatação de distância (km/mi), moeda (BRL/USD/EUR), tarifa e fusos horários
 ├── data/
 │   ├── local/                             # Entidades (incluindo POD), DAO e banco Room v2
@@ -287,9 +287,9 @@ app/src/main/java/com/example/
 app/src/test/java/com/example/
 ├── LogisticsAlgorithmsTest.kt             # Testes unitários base (A*, 2-Opt, Matching)
 ├── GeoUtilsSimulationsTest.kt             # 160 simulações (geometria, desvios, saltos GPS)
-├── OfflineRoadRouterSimulationsTest.kt    # 220 simulações (grafo A*, monotonicidade e fronteiras)
+├── OfflineRoadRouterSimulationsTest.kt    # 600 simulações (grafo A*, 380 pares de hubs, limites de velocidade e fronteiras)
 ├── RouteOptimizerSimulationsTest.kt       # 151 simulações (2-Opt estocástico, falhas e custo dinâmico)
-├── DispatchMatchingEngineSimulationsTest.kt # 145 simulações (despacho, sobrecarga e sinergia)
+├── DispatchMatchingEngineSimulationsTest.kt # 146 simulações (despacho, sobrecarga sem bloqueio e sinergia)
 ├── MapEngineAndNetworkSimulationsTest.kt  # 180 simulações (tiles offline, corredor preditivo, OSRM, limites de payload)
 ├── DataAndSecuritySimulationsTest.kt      # 130 simulações (persistência Room, enums, entradas adversariais)
 └── TelemetryAndFeaturesSimulationsTest.kt # 190 simulações (filtro GPS ao vivo, POD, região/fuso, sanitização e ETA)
@@ -297,7 +297,7 @@ app/src/test/java/com/example/
 
 ### Executando os Testes e Simulações
 
-Para rodar toda a suíte de **1.176 simulações** automatizadas (mínimo de 130 simulações por área) junto aos testes algorítmicos base:
+Para rodar toda a suíte de **1.557 simulações** automatizadas (mínimo de 130 simulações por área) junto aos testes algorítmicos base:
 
 ```bash
 gradle :app:testDebugUnitTest --tests "com.example.*SimulationsTest" --tests "com.example.LogisticsAlgorithmsTest"
@@ -306,6 +306,8 @@ Para validar as regras de segurança do Firestore localmente contra o emulador:
 
 ```bash
 FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js
+# ou via script em package.json (com emulador em lote):
+npm run test:rules
 ```
 
 ---
@@ -351,14 +353,14 @@ Uma auditoria integral de todo o código-fonte identificou pontos críticos de b
 | Área do Código | Arquivo de Teste | Qtd. de Simulações | Cenários Cobertos (Falhas, Segurança e Funcionalidades) |
 | :--- | :--- | :---: | :--- |
 | **Geometria & Polilinhas** | `GeoUtilsSimulationsTest.kt` | **160** | Antípodas, `NaN`/`Infinity`, coordenadas fora da Terra, azimute `0..360°`, desvios `> 180 m`, interpolação de `0..1` e checagem de saltos |
-| **Roteador Viário Offline (A\*)** | `OfflineRoadRouterSimulationsTest.kt` | **220** | Conectividade completa entre todos os 14 nós nos 3 critérios (*Rápida*, *Curta*, *Econômica*), monotonicidade entre veículos e fronteiras |
+| **Roteador Viário Offline (A\*)** | `OfflineRoadRouterSimulationsTest.kt` | **600** | Conectividade completa de todos os 380 pares entre os 20 nós, soma de duração por velocidade das arestas, monotonicidade e fronteiras |
 | **Otimizador 2-Opt & Custos** | `RouteOptimizerSimulationsTest.kt` | **151** | 120 cenários estocásticos multi-pedidos validando precedência coleta→entrega, pedidos vazios/concluídos e custo dinâmico por veículo |
-| **Motor de Intermediação** | `DispatchMatchingEngineSimulationsTest.kt` | **145** | 100 cenários estocásticos de frota, bloqueio de entregadores lotados, pesos negativos/`NaN`, bônus offline e sinergia de rota |
+| **Motor de Intermediação** | `DispatchMatchingEngineSimulationsTest.kt` | **146** | 100 cenários estocásticos de frota, recomendação para o melhor candidato com capacidade real (`capacityFitScore > 0`), pesos inválidos e sinergia |
 | **Mapas Offline & Rede OSRM** | `MapEngineAndNetworkSimulationsTest.kt` | **180** | Conversões Slippy Map (`z=0..18`), confinamento de caminhos, pré-carregamento de corredor (`13..15`), teto (`2.500` tiles), PNG/JPEG/WebP e OSRM |
 | **Persistência Room & Modelos** | `DataAndSecuritySimulationsTest.kt` | **130** | Round-trip de textos adversariais, resiliência a enums corrompidos, serialização CSV da frota e pacotes de região offline |
 | **Telemetria, Overlay, POD & Região** | `TelemetryAndFeaturesSimulationsTest.kt` | **190** | Filtro GPS ao vivo (`180 km/h`, precisão `150 m`), POD Room, formatação regional (`km/mi`, `BRL/USD/EUR`, fusos), sanitização e ETA |
-| **Regras Cloud (Emulador Firestore)** | `firestore.test.js` | **4** | Isolamento por usuário (`users/{uid}`), validação estrita de payload e bloqueio de alterações em pedidos concluídos |
-| **Total Geral** | **7 áreas + Regras Firestore** | **1.180** | **100% aprovadas em execução local (`gradle :app:testDebugUnitTest` e `node --test`)** |
+| **Regras Cloud (Emulador Firestore)** | `firestore.test.js` | **5** | Isolamento `users/{uid}`, máquina de estados (`isValidStatusTransition`), exigência de `pickupDone`/`dropoffDone`, limpeza no cancelamento e bloqueio de exclusão para `ENTREGUE` |
+| **Total Geral** | **7 áreas + Regras Firestore** | **1.562** | **100% aprovadas em execução local (`gradle :app:testDebugUnitTest` e `node --test`)** |
 
 ### 7.3 Fases de Evolução Funcional (Implementadas)
 

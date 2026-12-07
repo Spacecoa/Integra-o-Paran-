@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -84,20 +85,21 @@ fun DispatchBrokerageScreen(
                         )
                     }
 
-                    FilledTonalButton(
+                    OutlinedButton(
                         onClick = onAutoDispatchAll,
                         enabled = state.pendingOrders.isNotEmpty(),
                         shape = CircleShape,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("auto_dispatch_button")
                     ) {
                         Icon(
-                            Icons.Default.AutoAwesome,
+                            Icons.Default.Bolt,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text("Auto-Despacho")
                     }
                 }
@@ -106,9 +108,9 @@ fun DispatchBrokerageScreen(
             if (state.pendingOrders.isEmpty()) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        shadowElevation = 2.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -120,7 +122,7 @@ fun DispatchBrokerageScreen(
                                 imageVector = Icons.Default.CheckCircle,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier.size(40.dp)
                             )
                             Text(
                                 text = "Tudo despachado",
@@ -172,9 +174,9 @@ private fun UberStyleOfferCard(
     val best = candidates.firstOrNull()
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 3.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -395,7 +397,8 @@ private fun UberStyleOfferCard(
 private fun FactorChip(label: String, score: String, modifier: Modifier = Modifier) {
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
     ) {
         Column(

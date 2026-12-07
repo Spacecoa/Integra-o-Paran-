@@ -231,14 +231,14 @@ class CloudFleetRepository(
                 }
                 val updatePayload = mapOf(
                     "status" to order.status.name,
-                    "assignedCourierId" to cleanCourier,
+                    "assignedCourierId" to (cleanCourier ?: FieldValue.delete()),
                     "estimatedCostBrl" to safeCost,
                     "pickupDone" to order.pickupCompleted,
                     "dropoffDone" to order.dropoffCompleted,
                     "podRecorded" to podRecorded,
-                    "podReceiverName" to cleanReceiver,
+                    "podReceiverName" to (cleanReceiver ?: FieldValue.delete()),
                     "updatedAt" to FieldValue.serverTimestamp()
-                ).filterValues { it != null }
+                )
                 docRef.update(updatePayload).await()
             }
             Result.success(Unit)

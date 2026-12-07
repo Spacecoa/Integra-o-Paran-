@@ -147,7 +147,7 @@ fun OsmdroidRouteMap(
                             } else {
                                 Color.parseColor("#D97706")
                             }
-                            strokeWidth = 12f
+                            strokeWidth = 10f
                             strokeCap = Paint.Cap.ROUND
                             strokeJoin = Paint.Join.ROUND
                             isAntiAlias = true
@@ -254,28 +254,28 @@ fun OsmdroidRouteMap(
 private fun DeliveryOrder.orderCodeSafe(): String = code.ifBlank { id }
 
 private fun createSmallHubDrawable(context: Context): BitmapDrawable {
-    val size = 16
+    val size = 14
     val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(120, 107, 114, 128)
+        color = Color.argb(58, 107, 114, 128)
     }
-    c.drawCircle(size / 2f, size / 2f, 3.5f, p)
+    c.drawCircle(size / 2f, size / 2f, 2.4f, p)
     return BitmapDrawable(context.resources, bmp)
 }
 
 private fun createSecondaryCourierDrawable(context: Context): BitmapDrawable {
-    val size = 32
+    val size = 24
     val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
-    val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(225, 255, 255, 255) }
     val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#6B7280")
+        color = Color.argb(180, 107, 114, 128)
         style = Paint.Style.STROKE
-        strokeWidth = 3f
+        strokeWidth = 2.2f
     }
-    c.drawCircle(size / 2f, size / 2f, 11f, bg)
-    c.drawCircle(size / 2f, size / 2f, 11f, ring)
+    c.drawCircle(size / 2f, size / 2f, 8f, bg)
+    c.drawCircle(size / 2f, size / 2f, 8f, ring)
     return BitmapDrawable(context.resources, bmp)
 }
 
@@ -388,20 +388,14 @@ private fun createDeliveryStartMarkerDrawable(
     c.drawCircle(cx, 62f, 4.2f, innerDot)
 
     // Crisp "PARTIDA" pill tag above pin
-    val pillShadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(65, 0, 0, 0)
-    }
-    val pillShadowRect = RectF(cx - 55f, 8f, cx + 55f, 36f)
-    c.drawRoundRect(pillShadowRect, 14f, 14f, pillShadow)
-
-    val pillRect = RectF(cx - 55f, 5f, cx + 55f, 33f)
-    c.drawRoundRect(pillRect, 14f, 14f, fillPaint)
+    val pillRect = RectF(cx - 52f, 6f, cx + 52f, 32f)
+    c.drawRoundRect(pillRect, 13f, 13f, fillPaint)
     val pillBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         style = Paint.Style.STROKE
-        strokeWidth = 2.5f
+        strokeWidth = 2f
     }
-    c.drawRoundRect(pillRect, 14f, 14f, pillBorder)
+    c.drawRoundRect(pillRect, 13f, 13f, pillBorder)
 
     val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -484,19 +478,14 @@ private fun createFinalDestinationMarkerDrawable(
     }
 
     // Crisp "DESTINO" pill tag above pin
-    val pillShadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(70, 0, 0, 0)
-    }
-    c.drawRoundRect(RectF(cx - 56f, 8f, cx + 56f, 36f), 14f, 14f, pillShadow)
-
-    val pillRect = RectF(cx - 56f, 5f, cx + 56f, 33f)
-    c.drawRoundRect(pillRect, 14f, 14f, fillPaint)
+    val pillRect = RectF(cx - 53f, 6f, cx + 53f, 32f)
+    c.drawRoundRect(pillRect, 13f, 13f, fillPaint)
     val pillBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         style = Paint.Style.STROKE
-        strokeWidth = 2.5f
+        strokeWidth = 2f
     }
-    c.drawRoundRect(pillRect, 14f, 14f, pillBorder)
+    c.drawRoundRect(pillRect, 13f, 13f, pillBorder)
 
     val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE

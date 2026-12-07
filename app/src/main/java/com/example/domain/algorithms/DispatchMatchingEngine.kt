@@ -34,8 +34,13 @@ object DispatchMatchingEngine {
             }
             .sortedByDescending { it.breakdown.totalScore }
 
-        return candidates.mapIndexed { index, candidate ->
-            candidate.copy(isRecommended = index == 0 && candidate.breakdown.capacityFitScore > 0)
+        val bestFitCourierId = candidates
+            .firstOrNull { it.breakdown.capacityFitScore > 0 }
+            ?.courier
+            ?.id
+
+        return candidates.map { candidate ->
+            candidate.copy(isRecommended = candidate.courier.id == bestFitCourierId)
         }
     }
 
@@ -62,7 +67,7 @@ object DispatchMatchingEngine {
     }
 
     /**
-     * Greedy Optimal Assignment (brokerage auto-dispatch): matches each pending order
+     * Greedy Dispatch Assignment (auto-despacho guloso): matches each pending order
      * to the highest-scoring courier respecting weight capacity limits.
      */
     fun computeAutoDispatchPlan(
@@ -87,13 +92,16 @@ object DispatchMatchingEngine {
             }
             val best = eligible
                 .map { courier ->
+                    val updatedCourier = courier.copy(
+                        currentLoadKg = simulatedLoad[courier.id] ?: courier.currentLoadKg
+                    )
                     val breakdown = scorePair(
                         order = order,
-                        courier = courier,
+                        courier = updatedCourier,
                         activeCourierOrders = simulatedOrders[courier.id].orEmpty(),
                         cachedOfflineRegions = cachedOfflineRegions
                     )
-                    DispatchMatchCandidate(order, courier, breakdown, isRecommended = true)
+                    DispatchMatchCandidate(order, updatedCourier, breakdown, isRecommended = true)
                 }
                 .maxByOrNull { it.breakdown.totalScore }
 

@@ -1,0 +1,8 @@
+{
+  "name": "rotagrid-rules-tests",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "test:rules": "firebase emulators:exec --only firestore --project demo-rotagrid \"node --test firestore.test.js\""
+  }
+}

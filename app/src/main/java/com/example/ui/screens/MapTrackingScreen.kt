@@ -19,6 +19,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,7 +35,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -141,7 +141,7 @@ fun MapTrackingScreen(
             onMapViewReady = { mapViewRef = it }
         )
 
-        // Minimalist Top Floating Pills (Driver | Live Sim Toggle | Online/Offline API Status)
+        // Minimalist Top Floating Pills (Driver | Live Sim + API/Offline)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -159,7 +159,8 @@ fun MapTrackingScreen(
                     onClick = { showCourierPicker = true },
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 6.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shadowElevation = 1.dp,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("driver_selector_pill")
@@ -171,13 +172,12 @@ fun MapTrackingScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(9.dp)
+                                .size(8.dp)
                                 .clip(CircleShape)
                                 .background(
                                     when {
                                         state.telemetry.isOffRoute -> MaterialTheme.colorScheme.error
                                         state.telemetry.isSimulatingRoute -> MaterialTheme.colorScheme.tertiary
-                                        state.telemetry.isRealGps -> MaterialTheme.colorScheme.secondary
                                         else -> MaterialTheme.colorScheme.secondary
                                     }
                                 )
@@ -185,7 +185,7 @@ fun MapTrackingScreen(
                         Text(
                             text = state.activeCourier?.name?.substringBefore(" ") ?: "Frota",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         )
                         Icon(
                             imageVector = Icons.Default.KeyboardArrowDown,
@@ -196,86 +196,99 @@ fun MapTrackingScreen(
                     }
                 }
 
-                // Quick 1-Tap Live Simulation Pill
-                Surface(
-                    onClick = onToggleSimulation,
-                    shape = CircleShape,
-                    color = if (state.telemetry.isSimulatingRoute) {
-                        MaterialTheme.colorScheme.tertiary
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                    shadowElevation = 6.dp,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("top_simulate_pill")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    // Quick 1-Tap Live Simulation Pill
+                    Surface(
+                        onClick = onToggleSimulation,
+                        shape = CircleShape,
+                        color = if (state.telemetry.isSimulatingRoute) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        shadowElevation = 1.dp,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("top_simulate_pill")
                     ) {
-                        Icon(
-                            imageVector = if (state.telemetry.isSimulatingRoute) Icons.Default.Stop else Icons.Default.PlayArrow,
-                            contentDescription = "Alternar simulação em tempo real",
-                            modifier = Modifier.size(18.dp),
-                            tint = if (state.telemetry.isSimulatingRoute) {
-                                MaterialTheme.colorScheme.onTertiary
-                            } else {
-                                MaterialTheme.colorScheme.onPrimary
-                            }
-                        )
-                        Text(
-                            text = if (state.telemetry.isSimulatingRoute) "Ao Vivo" else "Simular",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = if (state.telemetry.isSimulatingRoute) {
-                                MaterialTheme.colorScheme.onTertiary
-                            } else {
-                                MaterialTheme.colorScheme.onPrimary
-                            }
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (state.telemetry.isSimulatingRoute) Icons.Default.Stop else Icons.Default.PlayArrow,
+                                contentDescription = "Alternar simulação em tempo real",
+                                modifier = Modifier.size(16.dp),
+                                tint = if (state.telemetry.isSimulatingRoute) {
+                                    MaterialTheme.colorScheme.onTertiary
+                                } else {
+                                    MaterialTheme.colorScheme.onPrimary
+                                }
+                            )
+                            Text(
+                                text = if (state.telemetry.isSimulatingRoute) "Ao Vivo" else "Simular",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (state.telemetry.isSimulatingRoute) {
+                                    MaterialTheme.colorScheme.onTertiary
+                                } else {
+                                    MaterialTheme.colorScheme.onPrimary
+                                }
+                            )
+                        }
                     }
-                }
 
-                // Free Map API / Offline Mode Pill
-                Surface(
-                    onClick = { onToggleOfflineMode(!state.offlineModeEnabled) },
-                    shape = CircleShape,
-                    color = if (state.offlineModeEnabled) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
-                    shadowElevation = 6.dp,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("offline_mode_chip")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    // Free Map API / Offline Mode Pill
+                    Surface(
+                        onClick = { onToggleOfflineMode(!state.offlineModeEnabled) },
+                        shape = CircleShape,
+                        color = if (state.offlineModeEnabled) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (state.offlineModeEnabled) {
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
+                            } else {
+                                MaterialTheme.colorScheme.outline
+                            }
+                        ),
+                        shadowElevation = 1.dp,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("offline_mode_chip")
                     ) {
-                        Icon(
-                            imageVector = if (state.offlineModeEnabled) Icons.Default.CloudOff else Icons.Default.Public,
-                            contentDescription = "Alternar modo offline",
-                            modifier = Modifier.size(16.dp),
-                            tint = if (state.offlineModeEnabled) {
-                                MaterialTheme.colorScheme.secondary
-                            } else {
-                                MaterialTheme.colorScheme.tertiary
-                            }
-                        )
-                        Text(
-                            text = if (state.offlineModeEnabled) "Offline" else "API",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (state.offlineModeEnabled) {
-                                MaterialTheme.colorScheme.secondary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            }
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (state.offlineModeEnabled) Icons.Default.CloudOff else Icons.Default.Public,
+                                contentDescription = "Alternar modo offline",
+                                modifier = Modifier.size(15.dp),
+                                tint = if (state.offlineModeEnabled) {
+                                    MaterialTheme.colorScheme.secondary
+                                } else {
+                                    MaterialTheme.colorScheme.tertiary
+                                }
+                            )
+                            Text(
+                                text = if (state.offlineModeEnabled) "Offline" else "API",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (state.offlineModeEnabled) {
+                                    MaterialTheme.colorScheme.secondary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -285,7 +298,8 @@ fun MapTrackingScreen(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.errorContainer,
-                    shadowElevation = 6.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.3f)),
+                    shadowElevation = 2.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -330,57 +344,82 @@ fun MapTrackingScreen(
             }
         }
 
-        // Clean Circular Floating Map Controls
+        // Consolidated Minimalist Map Controls Capsule + Chat Trigger
         Column(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .padding(end = 14.dp),
+                .padding(end = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SmallFloatingActionButton(
-                onClick = { mapViewRef?.controller?.zoomIn() },
-                shape = CircleShape,
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .size(48.dp)
-                    .shadow(4.dp, CircleShape)
-                    .testTag("zoom_in_button")
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                shadowElevation = 2.dp
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Aproximar")
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(
+                        onClick = { mapViewRef?.controller?.zoomIn() },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("zoom_in_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Aproximar",
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.width(28.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+                    IconButton(
+                        onClick = { mapViewRef?.controller?.zoomOut() },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("zoom_out_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Remove,
+                            contentDescription = "Afastar",
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.width(28.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+                    IconButton(
+                        onClick = onCenterCamera,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("center_map_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MyLocation,
+                            contentDescription = "Centralizar mapa",
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
+                }
             }
-            SmallFloatingActionButton(
-                onClick = { mapViewRef?.controller?.zoomOut() },
-                shape = CircleShape,
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .size(48.dp)
-                    .shadow(4.dp, CircleShape)
-                    .testTag("zoom_out_button")
-            ) {
-                Icon(Icons.Default.Remove, contentDescription = "Afastar")
-            }
-            SmallFloatingActionButton(
-                onClick = onCenterCamera,
-                shape = CircleShape,
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.tertiary,
-                modifier = Modifier
-                    .size(48.dp)
-                    .shadow(4.dp, CircleShape)
-                    .testTag("center_map_button")
-            ) {
-                Icon(Icons.Default.MyLocation, contentDescription = "Centralizar mapa")
-            }
+
             SmallFloatingActionButton(
                 onClick = { showOpsChatSheet = true },
                 shape = CircleShape,
+                elevation = FloatingActionButtonDefaults.elevation(
+                    defaultElevation = 2.dp,
+                    pressedElevation = 4.dp
+                ),
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier
                     .size(48.dp)
-                    .shadow(4.dp, CircleShape)
                     .testTag("open_ops_chat_fab")
             ) {
                 BadgedBox(
@@ -390,7 +429,11 @@ fun MapTrackingScreen(
                         }
                     }
                 ) {
-                    Icon(Icons.Default.Forum, contentDescription = "Chat operacional com central")
+                    Icon(
+                        imageVector = Icons.Default.Forum,
+                        contentDescription = "Chat operacional com central",
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
@@ -417,9 +460,10 @@ fun MapTrackingScreen(
         }
 
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 14.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            shadowElevation = 3.dp,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
@@ -427,15 +471,15 @@ fun MapTrackingScreen(
                 .testTag("delivery_bottom_overlay")
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Top Handle + Simulation Speed Strip (Only when live simulation active)
+                // Minimalist drag indicator
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
-                        .width(34.dp)
-                        .height(4.dp)
+                        .width(28.dp)
+                        .height(3.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.outline)
                 )
@@ -595,94 +639,75 @@ fun MapTrackingScreen(
                     )
                 }
 
-                // Section 1C: Dynamic Estimated Delivery Cost based on Current Route Distance & Region Settings
+                // Section 1C: Flat Estimated Delivery Cost based on Current Route Distance & Region Settings
                 if (nextStop != null && state.routePlan.totalDistanceKm > 0.0) {
                     val distanceText = RegionFormatters.formatDistance(state.routePlan.totalDistanceKm, state.regionSettings)
                     val costText = RegionFormatters.formatCost(state.routePlan.estimatedDeliveryCostBrl, state.regionSettings)
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .semantics {
                                 contentDescription = "Custo estimado da entrega $costText para rota atual de $distanceText"
                             }
-                            .testTag("delivery_estimated_cost_row")
+                            .testTag("delivery_estimated_cost_row"),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Text(
+                                text = "Rota atual • $distanceText",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = "Est.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                AnimatedContent(
+                                    targetState = costText,
+                                    transitionSpec = {
+                                        (fadeIn(tween(220)) + slideInVertically { it / 3 }) togetherWith
+                                            (fadeOut(tween(160)) + slideOutVertically { -it / 3 })
+                                    },
+                                    label = "estimated_cost_transition"
+                                ) { formattedCost ->
+                                    Text(
+                                        text = formattedCost,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.testTag("delivery_estimated_cost_value")
+                                    )
+                                }
+                            }
+                        }
+                        if (state.corridorPrefetchedTilesCount > 0 || state.telemetry.rejectedGpsJumpsCount > 0) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Route,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                if (state.corridorPrefetchedTilesCount > 0) {
                                     Text(
-                                        text = "Rota atual • $distanceText",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Text(
-                                        text = "Custo est.",
+                                        text = "Corredor offline: ${state.corridorPrefetchedTilesCount} tiles",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.secondary
                                     )
-                                    AnimatedContent(
-                                        targetState = costText,
-                                        transitionSpec = {
-                                            (fadeIn(tween(220)) + slideInVertically { it / 3 }) togetherWith
-                                                (fadeOut(tween(160)) + slideOutVertically { -it / 3 })
-                                        },
-                                        label = "estimated_cost_transition"
-                                    ) { formattedCost ->
-                                        Text(
-                                            text = formattedCost,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.secondary,
-                                            modifier = Modifier.testTag("delivery_estimated_cost_value")
-                                        )
-                                    }
                                 }
-                            }
-                            if (state.corridorPrefetchedTilesCount > 0 || state.telemetry.rejectedGpsJumpsCount > 0) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    if (state.corridorPrefetchedTilesCount > 0) {
-                                        Text(
-                                            text = "Corredor offline: ${state.corridorPrefetchedTilesCount} tiles prontos",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.secondary
-                                        )
-                                    }
-                                    if (state.telemetry.rejectedGpsJumpsCount > 0) {
-                                        Text(
-                                            text = "Anti-salto GPS: ${state.telemetry.rejectedGpsJumpsCount} bloqueio(s)",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.tertiary
-                                        )
-                                    }
+                                if (state.telemetry.rejectedGpsJumpsCount > 0) {
+                                    Text(
+                                        text = "Anti-salto GPS: ${state.telemetry.rejectedGpsJumpsCount}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.tertiary
+                                    )
                                 }
                             }
                         }
@@ -878,28 +903,7 @@ fun MapTrackingScreen(
                     }
                 }
 
-                // Quiet Progressive Disclosure for Pre-Test Verification Tools
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showTestDeck = !showTestDeck }
-                        .testTag("toggle_telemetry_deck"),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (showTestDeck) "Ocultar testes em tempo real" else "Testes e simulação em tempo real",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Icon(
-                        imageVector = if (showTestDeck) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
-                        contentDescription = "Expandir ou ocultar testes",
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
+                // Real-time test deck opens cleanly via the overflow (⋮) menu to keep the map unobstructed
                 AnimatedVisibility(visible = showTestDeck) {
                     Row(
                         modifier = Modifier
@@ -1119,10 +1123,10 @@ private fun IncomingOfferOverlayCard(
     onDismiss: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
-        shadowElevation = 12.dp,
+        shadowElevation = 4.dp,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("incoming_offer_card")
@@ -1341,12 +1345,12 @@ private fun DeliveryJourneyProgressBar(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(16.dp)
+                .height(12.dp)
         ) {
-            val barHeight = 6.dp.toPx()
+            val barHeight = 4.dp.toPx()
             val radius = barHeight / 2f
             val cy = size.height / 2f
-            val padX = 6.dp.toPx()
+            val padX = 5.dp.toPx()
             val usableWidth = (size.width - padX * 2f).coerceAtLeast(1f)
             val fillWidth = usableWidth * animatedProgress
 
@@ -1371,30 +1375,25 @@ private fun DeliveryJourneyProgressBar(
             // Start & Destination milestone anchors
             drawCircle(
                 color = if (animatedProgress > 0.01f) accentColor else trackColor,
-                radius = 4.dp.toPx(),
+                radius = 3.dp.toPx(),
                 center = Offset(padX, cy)
             )
             drawCircle(
                 color = if (animatedProgress >= 0.99f) accentColor else trackColor,
-                radius = 4.dp.toPx(),
+                radius = 3.dp.toPx(),
                 center = Offset(padX + usableWidth, cy)
             )
 
             // Live journey position thumb
             val thumbX = padX + fillWidth
             drawCircle(
-                color = accentColor.copy(alpha = 0.24f),
-                radius = 7.5.dp.toPx(),
-                center = Offset(thumbX, cy)
-            )
-            drawCircle(
                 color = nodeSurfaceColor,
-                radius = 5.dp.toPx(),
+                radius = 4.5.dp.toPx(),
                 center = Offset(thumbX, cy)
             )
             drawCircle(
                 color = accentColor,
-                radius = 3.2.dp.toPx(),
+                radius = 3.dp.toPx(),
                 center = Offset(thumbX, cy)
             )
         }

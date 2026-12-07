@@ -95,4 +95,35 @@ class OfflineRoadRouterSimulationsTest {
             }
         }
     }
+
+    @Test
+    fun simulateAll380HubPairsReachableAndDurationWithinGraphSpeedBounds() {
+        val nodes = OfflineRoadRouter.nodes
+        var pairsTested = 0
+        for (fromNode in nodes) {
+            for (toNode in nodes) {
+                if (fromNode.id == toNode.id) continue
+                val fromPt = LatLngPoint(fromNode.lat, fromNode.lon, fromNode.name)
+                val toPt = LatLngPoint(toNode.lat, toNode.lon, toNode.name)
+                val res = OfflineRoadRouter.findRoute(
+                    from = fromPt,
+                    to = toPt,
+                    objective = RouteObjective.MAIS_RAPIDA,
+                    vehicleType = VehicleType.FIORINO_VAN
+                )
+                assertTrue("Par ${fromNode.id}->${toNode.id} deve ter distância > 0", res.distanceKm > 0.0)
+                assertTrue("Par ${fromNode.id}->${toNode.id} deve ter duração >= 3 min", res.durationMin >= 3)
+
+                // Limites reais de velocidade do grafo para FIORINO_VAN (min edge 25 km/h, max edge 72 km/h * speedMultiplier)
+                val minExpectedMin = kotlin.math.floor((res.distanceKm / (72.0 * VehicleType.FIORINO_VAN.speedMultiplier)) * 60.0).toInt().coerceAtLeast(3)
+                val maxExpectedMin = kotlin.math.ceil((res.distanceKm / (25.0 * VehicleType.FIORINO_VAN.speedMultiplier)) * 60.0).toInt() + 1
+                assertTrue(
+                    "Duração ${res.durationMin} min fora do intervalo [$minExpectedMin, $maxExpectedMin] para ${fromNode.id}->${toNode.id} (${res.distanceKm} km)",
+                    res.durationMin in minExpectedMin..maxExpectedMin
+                )
+                pairsTested++
+            }
+        }
+        assertEquals(380, pairsTested)
+    }
 }

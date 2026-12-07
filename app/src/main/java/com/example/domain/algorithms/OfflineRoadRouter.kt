@@ -173,51 +173,78 @@ object OfflineRoadRouter {
             }
         }
 
-        // Reconstruct path
+        check(startNode.id == goalNode.id || goalNode.id in cameFrom) {
+            "Destino inalcançável no grafo viário: ${startNode.id} -> ${goalNode.id}"
+        }
+
+        // Reconstruct path nodes and traversed edges
         val nodePath = mutableListOf<RoadNode>()
-        val edgeNames = mutableListOf<String>()
+        val pathEdges = mutableListOf<RoadEdge>()
         var cursor: String? = goalNode.id
         while (cursor != null) {
             nodePath.add(nodeMap.getValue(cursor))
             val prev = cameFrom[cursor]
             if (prev != null) {
-                edgeNames.add(prev.second.roadName)
+                pathEdges.add(prev.second)
                 cursor = prev.first
             } else {
                 cursor = null
             }
         }
         nodePath.reverse()
-        edgeNames.reverse()
+        pathEdges.reverse()
 
+        val firstNodePt = LatLngPoint(nodePath.first().lat, nodePath.first().lon, nodePath.first().name)
+        val lastNodePt = LatLngPoint(nodePath.last().lat, nodePath.last().lon, nodePath.last().name)
         val points = buildList {
             add(from)
-            val firstNodePt = LatLngPoint(nodePath.first().lat, nodePath.first().lon, nodePath.first().name)
             if (GeoUtils.haversineKm(from, firstNodePt) > 0.15) add(firstNodePt)
             for (i in 1 until nodePath.size - 1) {
                 add(LatLngPoint(nodePath[i].lat, nodePath[i].lon, nodePath[i].name))
             }
-            val lastNodePt = LatLngPoint(nodePath.last().lat, nodePath.last().lon, nodePath.last().name)
             if (GeoUtils.haversineKm(lastNodePt, to) > 0.15) add(lastNodePt)
             add(to)
         }
 
+        val accessSpeed = (34.0 * vehicleType.speedMultiplier).coerceAtLeast(10.0)
         var totalDistKm = 0.0
-        for (i in 0 until points.size - 1) {
-            totalDistKm += GeoUtils.haversineKm(points[i], points[i + 1]) * 1.08
+        var totalMinutes = 0.0
+
+        val firstAccessKm = GeoUtils.haversineKm(from, firstNodePt)
+        if (firstAccessKm > 0.15) {
+            val accessRoadKm = firstAccessKm * 1.12
+            totalDistKm += accessRoadKm
+            totalMinutes += (accessRoadKm / accessSpeed) * 60.0
         }
 
-        val effectiveSpeed = when (objective) {
-            RouteObjective.MAIS_RAPIDA -> 44.0
-            RouteObjective.MAIS_CURTA -> 35.0
-            RouteObjective.ECONOMICA -> 40.0
-        } * vehicleType.speedMultiplier
+        for (edge in pathEdges) {
+            val u = nodeMap.getValue(edge.fromId)
+            val v = nodeMap.getValue(edge.toId)
+            val segKm = GeoUtils.haversineKm(u.lat, u.lon, v.lat, v.lon) * 1.12
+            val segSpeed = (edge.avgSpeedKmh * vehicleType.speedMultiplier).coerceAtLeast(12.0)
+            totalDistKm += segKm
+            totalMinutes += (segKm / segSpeed) * 60.0
+        }
 
-        val durationMin = ((totalDistKm / effectiveSpeed) * 60.0).roundToInt().coerceAtLeast(3)
-        val summary = if (edgeNames.isEmpty()) {
+        val lastAccessKm = GeoUtils.haversineKm(lastNodePt, to)
+        if (lastAccessKm > 0.15) {
+            val accessRoadKm = lastAccessKm * 1.12
+            totalDistKm += accessRoadKm
+            totalMinutes += (accessRoadKm / accessSpeed) * 60.0
+        }
+
+        if (totalDistKm <= 0.0) {
+            for (i in 0 until points.size - 1) {
+                totalDistKm += GeoUtils.haversineKm(points[i], points[i + 1]) * 1.08
+            }
+            totalMinutes = (totalDistKm / accessSpeed) * 60.0
+        }
+
+        val durationMin = totalMinutes.roundToInt().coerceAtLeast(3)
+        val summary = if (pathEdges.isEmpty()) {
             "Corredor ${startNode.name}"
         } else {
-            edgeNames.distinct().take(3).joinToString(" → ")
+            pathEdges.map { it.roadName }.distinct().take(3).joinToString(" → ")
         }
 
         return PathResult(

@@ -7,7 +7,7 @@ const { test, before, after, beforeEach } = require("node:test");
 const fs = require("node:fs");
 
 let testEnv;
-const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
+const PROJECT_ID = process.env.GCP_PROJECT || process.env.GCLOUD_PROJECT || "demo-no-project";
 const ALICE_UID = "alice_fleet_123";
 const BOB_UID = "bob_fleet_456";
 
@@ -116,11 +116,11 @@ test("Cross-user isolation blocks Bob from reading or writing Alice's dispatch o
       userId: ALICE_UID,
       code: "RG-101",
       clientName: "Clínica Paulista",
-      status: "DESPACHADO",
+      status: "EM_TRANSITO",
       assignedCourierId: "c1",
       payoutBrl: 45.0,
       estimatedCostBrl: 32.0,
-      pickupDone: false,
+      pickupDone: true,
       dropoffDone: false,
       podRecorded: false,
       createdAt: ts,
@@ -136,7 +136,7 @@ test("Cross-user isolation blocks Bob from reading or writing Alice's dispatch o
     })
   );
 
-  // Terminal state lock: once ENTREGUE, cannot revert status
+  // Terminal state lock: once ENTREGUE, cannot revert status or delete history
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("dispatch_sync").doc("ord_1").update({
       status: "ENTREGUE",
@@ -153,6 +153,93 @@ test("Cross-user isolation blocks Bob from reading or writing Alice's dispatch o
       updatedAt: new Date(Date.now() - 100),
     })
   );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("dispatch_sync").doc("ord_1").delete()
+  );
+});
+
+test("Dispatch enforces sequential status transitions, dropoff completion for ENTREGUE, and cancellation cleanup", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const FieldValue = aliceDb.app.firebase.firestore.FieldValue;
+  const ts = new Date(Date.now() - 3000);
+  const orderRef = aliceDb.collection("users").doc(ALICE_UID).collection("dispatch_sync").doc("ord_flow");
+
+  // Create AGUARDANDO_MATCH
+  await assertSucceeds(
+    orderRef.set({
+      userId: ALICE_UID,
+      code: "RG-202",
+      clientName: "Mercado Central",
+      status: "AGUARDANDO_MATCH",
+      payoutBrl: 52.0,
+      estimatedCostBrl: 38.0,
+      pickupDone: false,
+      dropoffDone: false,
+      podRecorded: false,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Reject skipping AGUARDANDO_MATCH -> ENTREGUE or EM_TRANSITO
+  await assertFails(
+    orderRef.update({
+      status: "ENTREGUE",
+      pickupDone: true,
+      dropoffDone: true,
+      updatedAt: new Date(Date.now() - 1500),
+    })
+  );
+  await assertFails(
+    orderRef.update({
+      status: "EM_TRANSITO",
+      pickupDone: true,
+      updatedAt: new Date(Date.now() - 1500),
+    })
+  );
+
+  // Normal flow: AGUARDANDO_MATCH -> DESPACHADO -> EM_TRANSITO
+  await assertSucceeds(
+    orderRef.update({
+      status: "DESPACHADO",
+      assignedCourierId: "c1",
+      updatedAt: new Date(Date.now() - 1200),
+    })
+  );
+  await assertSucceeds(
+    orderRef.update({
+      status: "EM_TRANSITO",
+      pickupDone: true,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject ENTREGUE without dropoffDone == true
+  await assertFails(
+    orderRef.update({
+      status: "ENTREGUE",
+      pickupDone: true,
+      dropoffDone: false,
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+
+  // Cancellation: EM_TRANSITO -> AGUARDANDO_MATCH clearing assignedCourierId and podReceiverName via FieldValue.delete()
+  await assertSucceeds(
+    orderRef.update({
+      status: "AGUARDANDO_MATCH",
+      assignedCourierId: FieldValue.delete(),
+      podReceiverName: FieldValue.delete(),
+      pickupDone: false,
+      dropoffDone: false,
+      podRecorded: false,
+      estimatedCostBrl: 0.0,
+      updatedAt: new Date(Date.now() - 600),
+    })
+  );
+
+  // Deleting an order that is not ENTREGUE is allowed
+  await assertSucceeds(orderRef.delete());
 });
 
 test("Operational chat enforces valid roles, bounded body size, and owner access", async () => {
