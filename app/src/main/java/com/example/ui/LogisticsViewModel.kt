@@ -188,6 +188,7 @@ class LogisticsViewModel(
 
         val planKey = buildPlanKey(
             courierId = activeCourier?.id ?: selectedCourierId,
+            origin = origin,
             orders = activeOrdersForCourier,
             objective = objective,
             use2Opt = use2Opt,
@@ -283,7 +284,7 @@ class LogisticsViewModel(
             val couriers = repository.couriers.first()
             val orders = repository.orders.first()
             couriers.forEach { cloudRepository.syncCourierUnit(currentUserId, it) }
-            orders.take(4).forEach { order ->
+            orders.filter { it.status != OrderStatus.ENTREGUE }.take(4).forEach { order ->
                 cloudRepository.syncOrderState(currentUserId, order, order.payoutBrl * 0.72, false, null)
             }
         }
@@ -300,6 +301,7 @@ class LogisticsViewModel(
 
     private fun buildPlanKey(
         courierId: String,
+        origin: LatLngPoint,
         orders: List<DeliveryOrder>,
         objective: RouteObjective,
         use2Opt: Boolean,
@@ -307,7 +309,12 @@ class LogisticsViewModel(
         isOffRoute: Boolean
     ): String {
         val orderSig = orders.joinToString(",") { "${it.id}:${it.pickupCompleted}:${it.dropoffCompleted}" }
-        return "$courierId|$orderSig|${objective.name}|$use2Opt|$offlineMode|$isOffRoute"
+        val originSig = if (isOffRoute || telemetryState.value.isRealGps) {
+            "%.3f,%.3f".format(java.util.Locale.US, origin.lat, origin.lon)
+        } else {
+            "nom"
+        }
+        return "$courierId|$originSig|$orderSig|${objective.name}|$use2Opt|$offlineMode|$isOffRoute"
     }
 
     private fun requestOsrmEnrichment(
@@ -551,9 +558,14 @@ class LogisticsViewModel(
                     val distMeters = GeoUtils.haversineKm(pt.lat, pt.lon, nextStop.lat, nextStop.lon) * 1000.0
                     if (distMeters < 140.0) {
                         lastStopCompletedAtTick = tickCount
-                        val order = snapshot.orders.find { it.id == nextStop.orderId }
-                        if (order != null) {
-                            repository.markStopCompleted(order, nextStop.stopType)
+                        val completed = completeStopInternal(
+                            snapshot = snapshot,
+                            stop = nextStop,
+                            receiverName = "",
+                            photoUri = null,
+                            signatureStrokeCount = 0
+                        )
+                        if (completed) {
                             simProgress = 0.0
                             snackbarMessage.value = "Simulação: ${nextStop.stopType.displayName} ${nextStop.orderCode} concluída!"
                         }
@@ -721,7 +733,8 @@ class LogisticsViewModel(
 
     fun assignOrderToCourier(order: DeliveryOrder, courierId: String) {
         viewModelScope.launch {
-            repository.assignOrderToCourier(order, courierId)
+            val assignedNow = repository.assignOrderToCourier(order, courierId)
+            if (!assignedNow) return@launch
             val assigned = order.copy(assignedCourierId = courierId, status = OrderStatus.DESPACHADO)
             cloudRepository.syncOrderState(currentUserId, assigned, order.payoutBrl * 0.78, false, null)
             val courierName = uiState.value.couriers.find { it.id == courierId }?.name ?: courierId
@@ -827,49 +840,110 @@ class LogisticsViewModel(
         signatureStrokeCount: Int = 0
     ) {
         viewModelScope.launch {
-            val nextStop = uiState.value.routePlan.stops.firstOrNull() ?: return@launch
-            val order = uiState.value.orders.find { it.id == nextStop.orderId } ?: return@launch
+            val snapshot = uiState.value
+            val nextStop = snapshot.routePlan.stops.firstOrNull() ?: return@launch
             val cleanReceiver = sanitizeClientName(receiverName.ifBlank { nextStop.clientName })
             val hasPod = !photoUri.isNullOrBlank() || signatureStrokeCount > 0 || receiverName.isNotBlank()
 
-            if (hasPod) {
-                repository.saveProofOfDelivery(
-                    ProofOfDeliveryRecord(
-                        id = "${order.id}_${nextStop.stopType.name}_${System.currentTimeMillis()}",
-                        orderId = order.id,
-                        orderCode = order.code,
-                        stopType = nextStop.stopType,
-                        receiverName = cleanReceiver,
-                        photoUri = photoUri,
-                        signatureStrokeCount = signatureStrokeCount.coerceAtLeast(0),
-                        timestampMs = System.currentTimeMillis()
-                    )
-                )
-            }
-
-            repository.markStopCompleted(order, nextStop.stopType)
-            val updatedOrder = when (nextStop.stopType) {
-                StopType.COLETA -> order.copy(pickupCompleted = true, status = OrderStatus.EM_TRANSITO)
-                StopType.ENTREGA -> order.copy(pickupCompleted = true, dropoffCompleted = true, status = OrderStatus.ENTREGUE)
-            }
-            cloudRepository.syncOrderState(
-                userId = currentUserId,
-                order = updatedOrder,
-                estimatedCostBrl = uiState.value.routePlan.estimatedDeliveryCostBrl,
-                podRecorded = hasPod,
-                podReceiverName = if (hasPod) cleanReceiver else null
+            val completed = completeStopInternal(
+                snapshot = snapshot,
+                stop = nextStop,
+                receiverName = receiverName,
+                photoUri = photoUri,
+                signatureStrokeCount = signatureStrokeCount
             )
+            if (!completed) return@launch
 
             telemetryState.update {
                 it.copy(lat = nextStop.lat, lon = nextStop.lon, timestampMs = System.currentTimeMillis())
             }
             simProgress = 0.0
             snackbarMessage.value = if (hasPod) {
-                "${nextStop.stopType.displayName} ${nextStop.orderCode} confirmada com comprovante!"
+                "${nextStop.stopType.displayName} ${nextStop.orderCode} confirmada (${cleanReceiver})!"
             } else {
                 "${nextStop.stopType.displayName} ${nextStop.orderCode} confirmada!"
             }
         }
+    }
+
+    private suspend fun completeStopInternal(
+        snapshot: LogisticsUiState,
+        stop: RouteStop,
+        receiverName: String,
+        photoUri: String?,
+        signatureStrokeCount: Int
+    ): Boolean {
+        val order = snapshot.orders.find { it.id == stop.orderId } ?: return false
+        val cleanReceiver = sanitizeClientName(receiverName.ifBlank { stop.clientName })
+        val hasPod = !photoUri.isNullOrBlank() || signatureStrokeCount > 0 || receiverName.isNotBlank()
+        val nowMs = System.currentTimeMillis()
+
+        val segment = snapshot.routePlan.segments.getOrNull(stop.sequenceIndex - 1)
+            ?: snapshot.routePlan.segments.firstOrNull()
+        val legDistKm = (segment?.distanceKm ?: stop.distanceFromPrevKm).coerceAtLeast(0.5)
+        val totalOrderDistKm = if (stop.stopType == StopType.ENTREGA) {
+            maxOf(order.routeDistanceKm + legDistKm, legDistKm)
+        } else {
+            legDistKm
+        }
+        val summary = buildString {
+            if (order.routeSummary.isNotBlank() && stop.stopType == StopType.ENTREGA) {
+                append(order.routeSummary)
+                if (!segment?.roadSummary.isNullOrBlank()) {
+                    append(" → ")
+                    append(segment.roadSummary)
+                }
+            } else {
+                append(
+                    segment?.roadSummary?.takeIf { it.isNotBlank() }
+                        ?: "${order.pickupLabel.substringBefore(" /")} → ${order.dropoffLabel.substringBefore(" /")}"
+                )
+            }
+        }.take(96)
+        val vehicle = snapshot.activeCourier?.vehicleType ?: VehicleType.MOTO_EXPRESS
+        val legDurationMin = (segment?.durationMin ?: ((legDistKm / (34.0 * vehicle.speedMultiplier)) * 60.0).roundToInt())
+            .coerceAtLeast(3)
+        val totalOrderDurationMin = if (stop.stopType == StopType.ENTREGA) {
+            (order.deliveryDurationMin + legDurationMin).coerceAtLeast(legDurationMin)
+        } else {
+            legDurationMin
+        }
+        val computedCost = RouteOptimizer.estimateDeliveryCostBrl(totalOrderDistKm, vehicle)
+            .coerceAtLeast(order.payoutBrl.takeIf { it > 0.0 } ?: 0.0)
+
+        val updatedOrder = repository.markStopCompleted(
+            order = order,
+            stopType = stop.stopType,
+            routeSummary = summary,
+            routeDistanceKm = totalOrderDistKm,
+            finalCostBrl = computedCost,
+            deliveryDurationMin = totalOrderDurationMin,
+            completedAtMs = nowMs
+        ) ?: return false
+
+        if (hasPod) {
+            repository.saveProofOfDelivery(
+                ProofOfDeliveryRecord(
+                    id = "${order.id}_${stop.stopType.name}_$nowMs",
+                    orderId = order.id,
+                    orderCode = order.code,
+                    stopType = stop.stopType,
+                    receiverName = cleanReceiver,
+                    photoUri = photoUri,
+                    signatureStrokeCount = signatureStrokeCount.coerceAtLeast(0),
+                    timestampMs = nowMs
+                )
+            )
+        }
+
+        cloudRepository.syncOrderState(
+            userId = currentUserId,
+            order = updatedOrder,
+            estimatedCostBrl = if (stop.stopType == StopType.ENTREGA) computedCost else snapshot.routePlan.estimatedDeliveryCostBrl,
+            podRecorded = hasPod,
+            podReceiverName = if (hasPod) cleanReceiver else null
+        )
+        return true
     }
 
     fun cancelActiveDelivery(orderId: String) {

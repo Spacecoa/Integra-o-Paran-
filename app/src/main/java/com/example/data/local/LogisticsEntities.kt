@@ -22,7 +22,12 @@ data class DeliveryOrderEntity(
     val assignedCourierId: String?,
     val status: String,
     val pickupCompleted: Boolean,
-    val dropoffCompleted: Boolean
+    val dropoffCompleted: Boolean,
+    val completedAtMs: Long? = null,
+    val routeSummary: String = "",
+    val routeDistanceKm: Double = 0.0,
+    val finalCostBrl: Double = 0.0,
+    val deliveryDurationMin: Int = 0
 ) {
     fun toDomain(): DeliveryOrder = DeliveryOrder(
         id = id,
@@ -41,7 +46,12 @@ data class DeliveryOrderEntity(
         assignedCourierId = assignedCourierId,
         status = runCatching { OrderStatus.valueOf(status) }.getOrDefault(OrderStatus.AGUARDANDO_MATCH),
         pickupCompleted = pickupCompleted,
-        dropoffCompleted = dropoffCompleted
+        dropoffCompleted = dropoffCompleted,
+        completedAtMs = completedAtMs,
+        routeSummary = routeSummary,
+        routeDistanceKm = if (routeDistanceKm.isFinite() && routeDistanceKm >= 0.0) routeDistanceKm else 0.0,
+        finalCostBrl = if (finalCostBrl.isFinite() && finalCostBrl >= 0.0) finalCostBrl else 0.0,
+        deliveryDurationMin = deliveryDurationMin.coerceAtLeast(0)
     )
 
     companion object {
@@ -62,7 +72,12 @@ data class DeliveryOrderEntity(
             assignedCourierId = order.assignedCourierId,
             status = order.status.name,
             pickupCompleted = order.pickupCompleted,
-            dropoffCompleted = order.dropoffCompleted
+            dropoffCompleted = order.dropoffCompleted,
+            completedAtMs = order.completedAtMs,
+            routeSummary = order.routeSummary,
+            routeDistanceKm = if (order.routeDistanceKm.isFinite() && order.routeDistanceKm >= 0.0) order.routeDistanceKm else 0.0,
+            finalCostBrl = if (order.finalCostBrl.isFinite() && order.finalCostBrl >= 0.0) order.finalCostBrl else 0.0,
+            deliveryDurationMin = order.deliveryDurationMin.coerceAtLeast(0)
         )
     }
 }

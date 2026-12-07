@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.algorithms.RegionFormatters
 import com.example.domain.model.RouteObjective
@@ -114,9 +115,16 @@ fun RouteOptimizerScreen(
                                 onClick = { onSelectObjective(obj) },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .defaultMinSize(minHeight = 44.dp)
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .testTag("objective_${obj.name}"),
-                                label = { Text(obj.displayName) }
+                                label = {
+                                    Text(
+                                        text = obj.displayName,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             )
                         }
                     }

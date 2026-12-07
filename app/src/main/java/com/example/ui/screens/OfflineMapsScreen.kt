@@ -162,9 +162,10 @@ fun OfflineMapsScreen(
                                 FilterChip(
                                     selected = regionSettings.distanceUnit == unit,
                                     onClick = { onSelectDistanceUnit(unit) },
-                                    label = { Text("${unit.label} (${unit.speedLabel})") },
+                                    label = { Text("${unit.label} (${unit.speedLabel})", maxLines = 1, softWrap = false) },
                                     modifier = Modifier
                                         .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
                                         .testTag("unit_chip_${unit.name}")
                                 )
                             }
@@ -186,9 +187,10 @@ fun OfflineMapsScreen(
                                 FilterChip(
                                     selected = regionSettings.currency == curr,
                                     onClick = { onSelectCurrency(curr) },
-                                    label = { Text("${curr.code} (${curr.symbol})") },
+                                    label = { Text("${curr.code} (${curr.symbol})", maxLines = 1, softWrap = false) },
                                     modifier = Modifier
                                         .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
                                         .testTag("currency_chip_${curr.name}")
                                 )
                             }
@@ -212,8 +214,10 @@ fun OfflineMapsScreen(
                                 FilterChip(
                                     selected = regionSettings.timeZoneId == tzId,
                                     onClick = { onSelectTimeZone(tzId) },
-                                    label = { Text(label) },
-                                    modifier = Modifier.testTag("tz_chip_${tzId}")
+                                    label = { Text(label, maxLines = 1, softWrap = false) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("tz_chip_${tzId}")
                                 )
                             }
                         }
@@ -289,10 +293,18 @@ fun OfflineMapsScreen(
                             if (!pod.photoUri.isNullOrBlank()) add("Foto")
                             if (pod.hasSignature) add("Assinatura")
                         }.joinToString(" + ").ifBlank { "Confirmado" }
-                        AssistChip(
-                            onClick = {},
-                            label = { Text(badges, style = MaterialTheme.typography.labelSmall) }
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer
+                        ) {
+                            Text(
+                                text = badges,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
                     }
                 }
             }

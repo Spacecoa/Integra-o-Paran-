@@ -88,7 +88,9 @@ fun OperationalChatSheet(
 
                 TextButton(
                     onClick = onSignOut,
-                    modifier = Modifier.testTag("cloud_sign_out_button")
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("cloud_sign_out_button")
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Logout,
@@ -125,7 +127,9 @@ fun OperationalChatSheet(
                         selected = senderRole == role,
                         onClick = { senderRole = role },
                         label = { Text(label) },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
                     )
                 }
             }
@@ -209,7 +213,7 @@ fun OperationalChatSheet(
                     AssistChip(
                         onClick = { onSendMessage(senderRole, preset) },
                         label = { Text(preset, style = MaterialTheme.typography.labelSmall) },
-                        modifier = Modifier.defaultMinSize(minHeight = 40.dp)
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     )
                 }
             }

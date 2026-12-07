@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -56,6 +57,7 @@ private enum class AppDestination(
     MAP("map", "Mapa", Icons.Filled.Map, Icons.Outlined.Map, "nav_map"),
     DISPATCH("dispatch", "Pedidos", Icons.Filled.Hub, Icons.Outlined.Hub, "nav_dispatch"),
     OPTIMIZER("optimizer", "Rotas", Icons.AutoMirrored.Filled.AltRoute, Icons.AutoMirrored.Filled.AltRoute, "nav_optimizer"),
+    HISTORY("history", "Histórico", Icons.Filled.History, Icons.Outlined.History, "nav_history"),
     OFFLINE("offline", "Offline", Icons.Filled.OfflinePin, Icons.Outlined.OfflinePin, "nav_offline")
 }
 
@@ -202,7 +204,14 @@ private fun MainAuthenticatedContent(
                                                 )
                                             }
                                         },
-                                        label = { Text(dest.label) }
+                                        label = {
+                                            Text(
+                                                text = dest.label,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     )
                                 }
                             }
@@ -227,10 +236,18 @@ private fun MainAuthenticatedContent(
                                     onClick = { navigateTo(dest.route) },
                                     modifier = Modifier.testTag(dest.testTag),
                                     icon = {
-                                        Icon(
-                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                            contentDescription = dest.label
-                                        )
+                                        BadgedBox(
+                                            badge = {
+                                                if (dest == AppDestination.DISPATCH && state.pendingOrders.isNotEmpty()) {
+                                                    Badge { Text("${state.pendingOrders.size}") }
+                                                }
+                                            }
+                                        ) {
+                                            Icon(
+                                                imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                                contentDescription = dest.label
+                                            )
+                                        }
                                     },
                                     label = { Text(dest.label) }
                                 )
@@ -284,6 +301,12 @@ private fun MainAuthenticatedContent(
                                 onSelectObjective = viewModel::setRouteObjective,
                                 onToggle2Opt = viewModel::toggleUse2Opt,
                                 onApplyToMap = { navigateTo(AppDestination.MAP.route) },
+                                modifier = Modifier.statusBarsPadding()
+                            )
+                        }
+                        composable(AppDestination.HISTORY.route) {
+                            TripHistoryScreen(
+                                state = state,
                                 modifier = Modifier.statusBarsPadding()
                             )
                         }

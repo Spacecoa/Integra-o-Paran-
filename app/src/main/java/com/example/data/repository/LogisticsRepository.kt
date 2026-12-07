@@ -56,27 +56,56 @@ class LogisticsRepository(
         dao.upsertOrder(DeliveryOrderEntity.fromDomain(order))
     }
 
-    suspend fun assignOrderToCourier(order: DeliveryOrder, courierId: String) {
+    suspend fun assignOrderToCourier(order: DeliveryOrder, courierId: String): Boolean {
+        if (order.status != OrderStatus.AGUARDANDO_MATCH || order.assignedCourierId != null) {
+            return false
+        }
         val updated = order.copy(
             assignedCourierId = courierId,
             status = OrderStatus.DESPACHADO
         )
         dao.upsertOrder(DeliveryOrderEntity.fromDomain(updated))
+        return true
     }
 
-    suspend fun markStopCompleted(order: DeliveryOrder, stopType: StopType) {
+    suspend fun markStopCompleted(
+        order: DeliveryOrder,
+        stopType: StopType,
+        routeSummary: String = "",
+        routeDistanceKm: Double = 0.0,
+        finalCostBrl: Double = 0.0,
+        deliveryDurationMin: Int = 0,
+        completedAtMs: Long = System.currentTimeMillis()
+    ): DeliveryOrder? {
+        val alreadyDone = when (stopType) {
+            StopType.COLETA -> order.pickupCompleted || order.status == OrderStatus.ENTREGUE
+            StopType.ENTREGA -> order.dropoffCompleted || order.status == OrderStatus.ENTREGUE
+        }
+        if (alreadyDone) return null
+
         val updated = when (stopType) {
             StopType.COLETA -> order.copy(
                 pickupCompleted = true,
-                status = OrderStatus.EM_TRANSITO
+                status = OrderStatus.EM_TRANSITO,
+                routeSummary = routeSummary.ifBlank { order.routeSummary },
+                routeDistanceKm = if (routeDistanceKm > 0.0) routeDistanceKm else order.routeDistanceKm,
+                deliveryDurationMin = if (deliveryDurationMin > 0) deliveryDurationMin else order.deliveryDurationMin
             )
             StopType.ENTREGA -> order.copy(
                 pickupCompleted = true,
                 dropoffCompleted = true,
-                status = OrderStatus.ENTREGUE
+                status = OrderStatus.ENTREGUE,
+                completedAtMs = completedAtMs,
+                routeSummary = routeSummary.ifBlank {
+                    "${order.pickupLabel.substringBefore(" /")} → ${order.dropoffLabel.substringBefore(" /")}"
+                },
+                routeDistanceKm = if (routeDistanceKm > 0.0) routeDistanceKm else order.routeDistanceKm,
+                finalCostBrl = if (finalCostBrl > 0.0) finalCostBrl else order.payoutBrl,
+                deliveryDurationMin = if (deliveryDurationMin > 0) deliveryDurationMin else order.deliveryDurationMin
             )
         }
         dao.upsertOrder(DeliveryOrderEntity.fromDomain(updated))
+        return updated
     }
 
     suspend fun downloadOfflineRegion(region: OfflineMapRegion) {
@@ -288,6 +317,103 @@ class LogisticsRepository(
             payoutBrl = 165.00,
             assignedCourierId = null,
             status = OrderStatus.AGUARDANDO_MATCH
+        ),
+        // Historical completed deliveries for immediate Trip History & performance-over-time tracking
+        DeliveryOrder(
+            id = "ord_hist_1",
+            code = "LG-4782",
+            clientName = "Clínica Bela Vista",
+            pickupLabel = "Av. Paulista, 900",
+            dropoffLabel = "Moema / Bem-Te-Vi",
+            pickupLat = -23.5632,
+            pickupLon = -46.6524,
+            dropoffLat = -23.6004,
+            dropoffLon = -46.6626,
+            weightKg = 2.1,
+            urgency = OrderUrgency.EXPRESSO,
+            regionId = "zona_sul",
+            payoutBrl = 36.80,
+            assignedCourierId = "c1",
+            status = OrderStatus.ENTREGUE,
+            pickupCompleted = true,
+            dropoffCompleted = true,
+            completedAtMs = System.currentTimeMillis() - 2L * 3_600_000L,
+            routeSummary = "Av. Paulista → 23 de Maio → Ibirapuera",
+            routeDistanceKm = 6.9,
+            finalCostBrl = 36.84,
+            deliveryDurationMin = 18
+        ),
+        DeliveryOrder(
+            id = "ord_hist_2",
+            code = "LG-4755",
+            clientName = "TechParts Faria Lima",
+            pickupLabel = "Barra Funda / Memorial",
+            dropoffLabel = "Itaim Bibi / Faria Lima",
+            pickupLat = -23.5269,
+            pickupLon = -46.6675,
+            dropoffLat = -23.5865,
+            dropoffLon = -46.6788,
+            weightKg = 6.4,
+            urgency = OrderUrgency.NORMAL,
+            regionId = "zona_oeste",
+            payoutBrl = 44.20,
+            assignedCourierId = "c1",
+            status = OrderStatus.ENTREGUE,
+            pickupCompleted = true,
+            dropoffCompleted = true,
+            completedAtMs = System.currentTimeMillis() - 26L * 3_600_000L,
+            routeSummary = "Av. Pacaembu → Rebouças → Faria Lima",
+            routeDistanceKm = 8.9,
+            finalCostBrl = 44.04,
+            deliveryDurationMin = 24
+        ),
+        DeliveryOrder(
+            id = "ord_hist_3",
+            code = "LG-4719",
+            clientName = "Distribuidora Anchieta",
+            pickupLabel = "Ipiranga / Nazaré",
+            dropoffLabel = "São Bernardo Hub ABC",
+            pickupLat = -23.5912,
+            pickupLon = -46.6059,
+            dropoffLat = -23.6914,
+            dropoffLon = -46.5646,
+            weightKg = 92.0,
+            urgency = OrderUrgency.EXPRESSO,
+            regionId = "abc_anchieta",
+            payoutBrl = 96.50,
+            assignedCourierId = "c2",
+            status = OrderStatus.ENTREGUE,
+            pickupCompleted = true,
+            dropoffCompleted = true,
+            completedAtMs = System.currentTimeMillis() - 3L * 86_400_000L,
+            routeSummary = "Via Anchieta → Sacomã → SBC",
+            routeDistanceKm = 14.8,
+            finalCostBrl = 96.52,
+            deliveryDurationMin = 36
+        ),
+        DeliveryOrder(
+            id = "ord_hist_4",
+            code = "LG-4680",
+            clientName = "LogFarma Zona Norte",
+            pickupLabel = "Sé / Praça Clóvis",
+            dropoffLabel = "Santana / Voluntários",
+            pickupLat = -23.5505,
+            pickupLon = -46.6333,
+            dropoffLat = -23.5015,
+            dropoffLon = -46.6285,
+            weightKg = 3.6,
+            urgency = OrderUrgency.CRITICO,
+            regionId = "centro_paulista",
+            payoutBrl = 39.40,
+            assignedCourierId = "c1",
+            status = OrderStatus.ENTREGUE,
+            pickupCompleted = true,
+            dropoffCompleted = true,
+            completedAtMs = System.currentTimeMillis() - 6L * 86_400_000L,
+            routeSummary = "Av. Tiradentes → Cruzeiro do Sul",
+            routeDistanceKm = 7.6,
+            finalCostBrl = 39.36,
+            deliveryDurationMin = 29
         )
     )
 

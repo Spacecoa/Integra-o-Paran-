@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.algorithms.OfflineRoadRouter
@@ -46,6 +48,7 @@ fun DispatchBrokerageScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { showCreateSheet = true },
@@ -446,25 +449,44 @@ private fun CreateOrderBottomSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            val parsedWeight = weightKgText.replace(",", ".").toDoubleOrNull()
+            val weightInvalid = parsedWeight == null || parsedWeight !in 0.5..1200.0
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
-                    onClick = { pickupIndex = (pickupIndex + 1) % hubs.size },
+                    onClick = {
+                        var next = (pickupIndex + 1) % hubs.size
+                        if (next == dropoffIndex) next = (next + 1) % hubs.size
+                        pickupIndex = next
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("Coleta: ${hubs[pickupIndex].name.substringBefore(" /")}", maxLines = 1)
+                    Text(
+                        text = "Coleta: ${hubs[pickupIndex].name.substringBefore(" /")}",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 OutlinedButton(
-                    onClick = { dropoffIndex = (dropoffIndex + 1) % hubs.size },
+                    onClick = {
+                        var next = (dropoffIndex + 1) % hubs.size
+                        if (next == pickupIndex) next = (next + 1) % hubs.size
+                        dropoffIndex = next
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("Destino: ${hubs[dropoffIndex].name.substringBefore(" /")}", maxLines = 1)
+                    Text(
+                        text = "Destino: ${hubs[dropoffIndex].name.substringBefore(" /")}",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
@@ -472,6 +494,11 @@ private fun CreateOrderBottomSheet(
                 value = weightKgText,
                 onValueChange = { weightKgText = it },
                 label = { Text("Peso (kg)") },
+                isError = weightInvalid,
+                supportingText = if (weightInvalid) {
+                    { Text("Informe um peso entre 0,5 e 1200 kg") }
+                } else null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -484,23 +511,26 @@ private fun CreateOrderBottomSheet(
                     FilterChip(
                         selected = urgency == level,
                         onClick = { urgency = level },
-                        label = { Text(level.displayName) },
-                        modifier = Modifier.weight(1f)
+                        label = { Text(level.displayName, maxLines = 1, softWrap = false) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
                     )
                 }
             }
 
             Button(
                 onClick = {
-                    val weight = weightKgText.replace(",", ".").toDoubleOrNull() ?: 5.0
+                    val weight = parsedWeight ?: 5.0
                     onConfirm(
                         clientName,
                         hubs[pickupIndex].id,
                         hubs[dropoffIndex].id,
-                        weight.coerceIn(0.5, 500.0),
+                        weight.coerceIn(0.5, 1200.0),
                         urgency
                     )
                 },
+                enabled = !weightInvalid && clientName.isNotBlank(),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()

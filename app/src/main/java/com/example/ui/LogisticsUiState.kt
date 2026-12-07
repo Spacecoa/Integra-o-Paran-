@@ -55,6 +55,11 @@ data class LogisticsUiState(
     val completedOrdersCount: Int
         get() = orders.count { it.status == OrderStatus.ENTREGUE }
 
+    val completedTrips: List<DeliveryOrder>
+        get() = orders
+            .filter { it.status == OrderStatus.ENTREGUE && it.dropoffCompleted }
+            .sortedByDescending { it.completedAtMs ?: 0L }
+
     val cachedRegionIds: Set<String>
         get() = offlineRegions.filter { it.isDownloaded }.map { it.id }.toSet()
 }

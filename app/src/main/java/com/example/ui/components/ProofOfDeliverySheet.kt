@@ -216,7 +216,9 @@ fun ProofOfDeliverySheet(
                             activeStroke = emptyList()
                         },
                         enabled = strokes.isNotEmpty(),
-                        modifier = Modifier.testTag("pod_clear_signature_button")
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("pod_clear_signature_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.CleaningServices,

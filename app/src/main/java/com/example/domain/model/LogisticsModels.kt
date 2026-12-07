@@ -70,8 +70,20 @@ data class DeliveryOrder(
     val assignedCourierId: String? = null,
     val status: OrderStatus = OrderStatus.AGUARDANDO_MATCH,
     val pickupCompleted: Boolean = false,
-    val dropoffCompleted: Boolean = false
+    val dropoffCompleted: Boolean = false,
+    val completedAtMs: Long? = null,
+    val routeSummary: String = "",
+    val routeDistanceKm: Double = 0.0,
+    val finalCostBrl: Double = 0.0,
+    val deliveryDurationMin: Int = 0
 )
+
+enum class HistoryPeriodFilter(val label: String, val days: Int?) {
+    ALL("Tudo", null),
+    TODAY("Hoje", 1),
+    WEEK("7 dias", 7),
+    MONTH("30 dias", 30)
+}
 
 data class Courier(
     val id: String,

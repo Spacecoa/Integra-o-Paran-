@@ -55,6 +55,10 @@ fun OsmdroidRouteMap(
 
     val hubDrawable = remember(context) { createSmallHubDrawable(context) }
     val secondaryCourierDrawable = remember(context) { createSecondaryCourierDrawable(context) }
+    val stopIconCache = remember(context) { mutableMapOf<String, BitmapDrawable>() }
+    val startIconCache = remember(context) { mutableMapOf<Boolean, BitmapDrawable>() }
+    val destIconCache = remember(context) { mutableMapOf<Boolean, BitmapDrawable>() }
+    val vehicleIconCache = remember(context) { mutableMapOf<String, BitmapDrawable>() }
 
     DisposableEffect(lifecycleOwner, mapView) {
         val observer = LifecycleEventObserver { _, event ->
@@ -170,12 +174,15 @@ fun OsmdroidRouteMap(
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                         title = "#${stop.sequenceIndex} ${stop.stopType.displayName} • ${stop.orderCode}"
                         snippet = "${stop.addressLabel} (${stop.etaMinutes} min)"
-                        icon = createStopPinDrawable(
-                            context = context,
-                            sequence = stop.sequenceIndex,
-                            isPickup = stop.stopType == StopType.COLETA,
-                            isUrgent = stop.urgency == OrderUrgency.CRITICO
-                        )
+                        val pinKey = "${stop.sequenceIndex}_${stop.stopType == StopType.COLETA}_${stop.urgency == OrderUrgency.CRITICO}"
+                        icon = stopIconCache.getOrPut(pinKey) {
+                            createStopPinDrawable(
+                                context = context,
+                                sequence = stop.sequenceIndex,
+                                isPickup = stop.stopType == StopType.COLETA,
+                                isUrgent = stop.urgency == OrderUrgency.CRITICO
+                            )
+                        }
                     }
                     view.overlays.add(marker)
                 }
@@ -204,30 +211,37 @@ fun OsmdroidRouteMap(
                     } else {
                         "Início da entrega • ${currentDeliveryOrder.pickupLabel}"
                     }
-                    icon = createDeliveryStartMarkerDrawable(
-                        context = context,
-                        isPickupCompleted = currentDeliveryOrder.pickupCompleted
-                    )
+                    icon = startIconCache.getOrPut(currentDeliveryOrder.pickupCompleted) {
+                        createDeliveryStartMarkerDrawable(
+                            context = context,
+                            isPickupCompleted = currentDeliveryOrder.pickupCompleted
+                        )
+                    }
                 }
                 view.overlays.add(startMarker)
             }
 
             // 6. Render custom Final Destination marker ("DESTINO")
             if (finalDestinationStop != null) {
+                val isUrgentDest = finalDestinationStop.urgency == OrderUrgency.CRITICO
                 val finalMarker = Marker(view).apply {
                     position = GeoPoint(finalDestinationStop.lat, finalDestinationStop.lon)
                     setAnchor(Marker.ANCHOR_CENTER, 110f / 124f)
                     title = "Destino Final • ${finalDestinationStop.orderCode}"
                     snippet = "${finalDestinationStop.addressLabel} • ETA ${finalDestinationStop.etaMinutes} min"
-                    icon = createFinalDestinationMarkerDrawable(
-                        context = context,
-                        isUrgent = finalDestinationStop.urgency == OrderUrgency.CRITICO
-                    )
+                    icon = destIconCache.getOrPut(isUrgentDest) {
+                        createFinalDestinationMarkerDrawable(
+                            context = context,
+                            isUrgent = isUrgentDest
+                        )
+                    }
                 }
                 view.overlays.add(finalMarker)
             }
 
             // 7. Render active Current Vehicle Location marker on top with heading cone & silhouette
+            val quantizedBearing = ((((telemetry.bearingDeg % 360.0) + 360.0) % 360.0) / 5.0).roundToInt() * 5
+            val vehicleKey = "${activeVehicleType.name}_${quantizedBearing}_${telemetry.isOffRoute}"
             val vehicleMarker = Marker(view).apply {
                 position = GeoPoint(telemetry.lat, telemetry.lon)
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
@@ -237,12 +251,15 @@ fun OsmdroidRouteMap(
                     "Veículo Atual (${activeVehicleType.displayName})"
                 }
                 snippet = "${telemetry.speedKmh.roundToInt()} km/h • Próx: ${telemetry.etaToNextStopMin} min"
-                icon = createVehicleLocationDrawable(
-                    context = context,
-                    vehicleType = activeVehicleType,
-                    bearingDeg = telemetry.bearingDeg.toFloat(),
-                    isOffRoute = telemetry.isOffRoute
-                )
+                icon = vehicleIconCache.getOrPut(vehicleKey) {
+                    if (vehicleIconCache.size > 160) vehicleIconCache.clear()
+                    createVehicleLocationDrawable(
+                        context = context,
+                        vehicleType = activeVehicleType,
+                        bearingDeg = quantizedBearing.toFloat(),
+                        isOffRoute = telemetry.isOffRoute
+                    )
+                }
             }
             view.overlays.add(vehicleMarker)
 

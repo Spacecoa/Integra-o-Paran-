@@ -61,10 +61,19 @@
 - Interruptor **Forçar Modo Offline** (corta chamadas externas e comprova operação 100% local) e **Modo Noturno**.
 - **Configuração Multi-Região e Multi-Fuso (`RegionSettings` + `AppPreferences`)**: escolha persistida em `DataStore` para unidade de distância (`km` / `mi`), moeda (`BRL R$` / `USD $` / `EUR €`), fuso horário dos relógios de ETA (`America/Sao_Paulo`, `America/New_York`, `Europe/Lisbon`, `UTC`) e multiplicador tarifário regional (`0.7x` a `2.0x`).
 
-### Sincronização em Nuvem e Chat Operacional (`CloudFleetRepository` & `AuthScreen`)
+### Chat Operacional e Conta Google (`CloudFleetRepository` & `AuthScreen`)
 - **Login com Google via Jetpack Credential Manager**: fluxo autenticado sem senhas locais usando `GetGoogleIdOption` / `GetSignInWithGoogleOption` conectado ao Firebase Authentication (`AuthScreen`).
 - **Sincronização em Tempo Real com Firebase Firestore**: espelha automaticamente unidades da frota (`fleet_units`), pedidos despachados/entregues (`dispatch_sync`) e mensagens operacionais (`ops_messages`) sob regras estritas por usuário (`users/{userId}/...`).
 - **Chat Operacional Motorista ↔ Central (`OperationalChatSheet`)**: modal em tempo real com alternância de papel (`Motorista` / `Central`), respostas rápidas pré-configuradas e opção segura de troca de conta / logout.
+
+### Histórico de Viagens e Dashboard Analítico (`TripHistoryScreen`, `TripDashboardCharts` & `TripHistoryAnalytics`)
+- **Aba dedicada `Histórico`** na navegação principal (`NavigationBar` e `NavigationRail`) listando todas as entregas concluídas em ordem cronológica decrescente.
+- **Filtros por Período e Entregador**: seletores táteis (`>= 48.dp`) para `Tudo`, `Hoje`, `7 dias` e `30 dias`, além de filtro rápido para a unidade ativa (*"Só {Motorista}"*) e estado vazio com atalho para limpar filtros.
+- **Seção Resumo do Dashboard (`TripDashboardSummarySection`)** em layout adaptativo (lado a lado em telas médias/expandidas e empilhado no celular) com:
+  - **KPIs Totais**: *Entregas*, *Distância* e *Custo Total* adaptados à unidade e moeda regionais.
+  - **Gráfico de Taxa de Sucesso (`DeliverySuccessRatePanel`)**: gráfico Donut estilo Recharts em `Canvas` animado exibindo o percentual de cumprimento do SLA (`No prazo` vs `Acima do SLA`) com contagem na legenda.
+  - **Gráfico de Tempo Médio de Entrega (`AverageDeliveryTimePanel`)**: gráfico cartesiano de área + linha suave estilo Recharts com grade tracejada (`CartesianGrid`), eixo vertical em minutos, linha de referência da meta SLA e **Tooltip interativo ao toque** mostrando data, minutos médios, volume e custo do dia.
+- **Cartões Expansíveis por Viagem**: exibem código, cliente, data/hora de conclusão no fuso configurado, duração (`min`), status SLA, resumo do trajeto percorrido, motorista/veículo, selo de comprovante POD e detalhamento completo de coleta, destino, peso e SLA.
 
 ---
 
@@ -72,7 +81,7 @@
 
 - **Linguagem & UI**: Kotlin, Jetpack Compose, Material Design 3, Edge-to-Edge com `NavigationBar` (compacto) e `NavigationRail` (telas médias/expandidas).
 - **Arquitetura**: MVVM (`LogisticsViewModel` + `StateFlow`) com camada de domínio pura (`domain/model`, `domain/algorithms`) separada da camada de dados (`data/local`, `data/remote`, `data/offline`, `data/location`, `data/preferences`).
-- **Persistência Local e Nuvem**: Room Database (`DeliveryOrderEntity`, `CourierEntity`, `OfflineRegionEntity`, `ProofOfDeliveryEntity` — versão 2) + Jetpack DataStore (`AppPreferences`) + Firebase Firestore & Firebase Auth (`CloudFleetRepository`).
+- **Persistência Local e Nuvem**: Room Database (`DeliveryOrderEntity`, `CourierEntity`, `OfflineRegionEntity`, `ProofOfDeliveryEntity` — **versão 4**, incluindo `completedAtMs`, `routeSummary`, `routeDistanceKm`, `finalCostBrl` e `deliveryDurationMin`) + Jetpack DataStore (`AppPreferences`) + Firebase Firestore & Firebase Auth (`CloudFleetRepository`).
 - **Localização Real**: Google Play Services `FusedLocationProviderClient` (`LiveLocationTracker`) com fluxo de permissão em tempo de execução (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`) e filtro anti-salto integrado.
 - **Rede e Mapas**: `OkHttp` + `OSMDroid` + `OSRM Public API`.
 
@@ -258,9 +267,10 @@ app/src/main/java/com/example/
 │       ├── OfflineRoadRouter.kt           # Grafo viário local e busca A* multiobjetivo
 │       ├── RouteOptimizer.kt              # Nearest-Neighbor, 2-Opt com precedência e enriquecimento OSRM
 │       ├── DispatchMatchingEngine.kt      # Motor multifator (0–100 pts) e auto-despacho guloso
+│       ├── TripHistoryAnalytics.kt        # Agregação temporal, série diária e métricas de viagens concluídas
 │       └── RegionFormatters.kt            # Formatação de distância (km/mi), moeda (BRL/USD/EUR), tarifa e fusos horários
 ├── data/
-│   ├── local/                             # Entidades (incluindo POD), DAO e banco Room v2
+│   ├── local/                             # Entidades (incluindo POD e histórico de viagens), DAO e banco Room v4
 │   ├── remote/
 │   │   ├── OsrmRoutingApi.kt              # Cliente gratuito da API pública OSRM
 │   │   ├── CloudFleetRepository.kt        # Sincronização Firestore em tempo real (frota, pedidos e chat operacional)
@@ -268,21 +278,23 @@ app/src/main/java/com/example/
 │   ├── offline/OfflineMapTileEngine.kt    # Cache de tiles, pré-carregamento de corredor e renderizador vetorial offline
 │   ├── location/LiveLocationTracker.kt    # GPS em tempo real via FusedLocationProviderClient + filtro anti-salto
 │   ├── preferences/AppPreferences.kt      # Preferências e parâmetros regionais persistidos com DataStore
-│   └── repository/LogisticsRepository.kt  # Repositório único, PODs e massa inicial de demonstração
+│   └── repository/LogisticsRepository.kt  # Repositório único, idempotência, PODs e massa inicial (incl. histórico)
 └── ui/
-    ├── LogisticsUiState.kt                # Modelo imutável de estado da UI
-    ├── LogisticsViewModel.kt              # Estado reativo, sanitização, filtro GPS, POD, nuvem e loops
+    ├── LogisticsUiState.kt                # Modelo imutável de estado da UI (incl. completedTrips)
+    ├── LogisticsViewModel.kt              # Estado reativo, conclusão unificada com nuvem/histórico, filtro GPS e loops
     ├── components/
-    │   ├── OsmdroidRouteMap.kt            # Mapa OSMDroid, polilinhas e marcadores (Partida, Veículo, Destino)
+    │   ├── OsmdroidRouteMap.kt            # Mapa OSMDroid com cache de Bitmaps/ícones, polilinhas e marcadores
+    │   ├── TripDashboardCharts.kt         # Gráficos Donut (Taxa de Sucesso) e Área/Linha (Tempo Médio) em Compose Canvas
     │   ├── ProofOfDeliverySheet.kt        # Modal de POD com Photo Picker sem permissões extras + canvas de assinatura
     │   └── OperationalChatSheet.kt        # Chat operacional em tempo real Motorista ↔ Central
     ├── screens/
     │   ├── AuthScreen.kt                  # Login Google via Jetpack Credential Manager
     │   ├── MapTrackingScreen.kt           # Mapa principal, overlay Uber/99, barra ETA, custo estimado, POD e cancelamento
-    │   ├── DispatchBrokerageScreen.kt     # Fila de intermediação e ranqueamento com moeda regional
+    │   ├── DispatchBrokerageScreen.kt     # Fila de intermediação e criação validada de pedidos (0,5..1200 kg)
     │   ├── RouteOptimizerScreen.kt        # Comparativo de eficiência 2-Opt vs FIFO multi-unidade/multi-fuso
+    │   ├── TripHistoryScreen.kt           # Histórico de viagens concluídas, dashboard de sucesso/tempo e custos
     │   └── OfflineMapsScreen.kt           # Pacotes regionais offline + configurações regionais (unidade, moeda, fuso, tarifa)
-    └── theme/                             # Paleta limpa Uber/99, formas e tipografia (Space Grotesk / Plus Jakarta / JetBrains Mono)
+    └── theme/                             # Paleta minimalista de alto contraste, formas e tipografia
 
 app/src/test/java/com/example/
 ├── LogisticsAlgorithmsTest.kt             # Testes unitários base (A*, 2-Opt, Matching)
@@ -292,15 +304,17 @@ app/src/test/java/com/example/
 ├── DispatchMatchingEngineSimulationsTest.kt # 146 simulações (despacho, sobrecarga sem bloqueio e sinergia)
 ├── MapEngineAndNetworkSimulationsTest.kt  # 180 simulações (tiles offline, corredor preditivo, OSRM, limites de payload)
 ├── DataAndSecuritySimulationsTest.kt      # 130 simulações (persistência Room, enums, entradas adversariais)
-└── TelemetryAndFeaturesSimulationsTest.kt # 190 simulações (filtro GPS ao vivo, POD, região/fuso, sanitização e ETA)
+├── TelemetryAndFeaturesSimulationsTest.kt # 190 simulações (filtro GPS ao vivo, POD, região/fuso, sanitização e ETA)
+├── TripHistorySimulationsTest.kt          # 120 simulações (filtros temporais, métricas, Room v3 e tendência diária)
+└── UsabilityAndCujAuditTest.kt            # Auditoria de jornadas ponta a ponta (CUJs) e usabilidade Material 3
 ```
 
 ### Executando os Testes e Simulações
 
-Para rodar toda a suíte de **1.557 simulações** automatizadas (mínimo de 130 simulações por área) junto aos testes algorítmicos base:
+Para rodar toda a suíte de **1.677 simulações** automatizadas (8 áreas com >100 simulações cada) junto aos testes algorítmicos base e à auditoria de usabilidade/CUJs:
 
 ```bash
-gradle :app:testDebugUnitTest --tests "com.example.*SimulationsTest" --tests "com.example.LogisticsAlgorithmsTest"
+gradle :app:testDebugUnitTest --tests "com.example.*SimulationsTest" --tests "com.example.LogisticsAlgorithmsTest" --tests "com.example.UsabilityAndCujAuditTest" --tests "com.example.ExampleUnitTest"
 ```
 Para validar as regras de segurança do Firestore localmente contra o emulador:
 
@@ -359,13 +373,19 @@ Uma auditoria integral de todo o código-fonte identificou pontos críticos de b
 | **Mapas Offline & Rede OSRM** | `MapEngineAndNetworkSimulationsTest.kt` | **180** | Conversões Slippy Map (`z=0..18`), confinamento de caminhos, pré-carregamento de corredor (`13..15`), teto (`2.500` tiles), PNG/JPEG/WebP e OSRM |
 | **Persistência Room & Modelos** | `DataAndSecuritySimulationsTest.kt` | **130** | Round-trip de textos adversariais, resiliência a enums corrompidos, serialização CSV da frota e pacotes de região offline |
 | **Telemetria, Overlay, POD & Região** | `TelemetryAndFeaturesSimulationsTest.kt` | **190** | Filtro GPS ao vivo (`180 km/h`, precisão `150 m`), POD Room, formatação regional (`km/mi`, `BRL/USD/EUR`, fusos), sanitização e ETA |
+| **Histórico de Viagens & Desempenho** | `TripHistorySimulationsTest.kt` | **120** | Filtros temporais (`Tudo/Hoje/7d/30d`), filtro por motorista, agregação diária, fallback de custo e Room v3 |
+| **Usabilidade & Jornadas (CUJs)** | `UsabilityAndCujAuditTest.kt` | **4 suítes** | Fluxo completo criação→despacho→POD→histórico, capacidade, desvio + recálculo e auditoria de alvos `>= 48.dp`, `WindowInsets` e acessibilidade |
 | **Regras Cloud (Emulador Firestore)** | `firestore.test.js` | **5** | Isolamento `users/{uid}`, máquina de estados (`isValidStatusTransition`), exigência de `pickupDone`/`dropoffDone`, limpeza no cancelamento e bloqueio de exclusão para `ENTREGUE` |
-| **Total Geral** | **7 áreas + Regras Firestore** | **1.562** | **100% aprovadas em execução local (`gradle :app:testDebugUnitTest` e `node --test`)** |
+| **Total Geral** | **8 áreas + CUJs + Regras Firestore** | **1.686 verificações** | **100% aprovadas nas execuções locais (`gradle :app:testDebugUnitTest` e `node --test`)** |
 
-### 7.3 Fases de Evolução Funcional (Implementadas)
+### 7.3 Fases de Evolução Funcional e Verificações Concluídas
 
 1. **Fase 1 — Filtro Ativo Anti-Salto no Fluxo de GPS ao Vivo (Implementado)**: `LiveLocationTracker.evaluateGpsReading` integrado ao coletor de `LogisticsViewModel` rejeita leituras com precisão `> 150 m`, coordenadas fora da Terra ou saltos `> 180 km/h` antes de atualizar a polilinha ou disparar falsos desvios.
 2. **Fase 2 — Pré-Carregamento Preditivo do Corredor da Rota (Implementado)**: `OfflineMapTileEngine.enumerateTilesForCorridor` + `prefetchCorridorTiles` pré-carregam automaticamente em segundo plano até `180` tiles nos zooms `13..15` ao longo da rota ativa (dentro do limite máximo de `2.500` tiles).
-3. **Fase 3 — Comprovante Digital de Entrega / POD (Implementado)**: `ProofOfDeliverySheet` permite anexar foto via Android Photo Picker (`PickVisualMedia`, sem permissões de leitura ampla) e capturar assinatura em `Canvas`, gravando em `proofs_of_delivery` no Room v2 e sincronizando o resumo na nuvem.
+3. **Fase 3 — Comprovante Digital de Entrega / POD (Implementado)**: `ProofOfDeliverySheet` permite anexar foto via Android Photo Picker (`PickVisualMedia`, sem permissões de leitura ampla) e capturar assinatura em `Canvas`, gravando em `proofs_of_delivery` no Room e sincronizando o resumo na nuvem.
 4. **Fase 4 — Sincronização em Tempo Real da Frota e Chat Operacional (Implementado)**: `CloudFleetRepository`, `AuthScreen` (Google Sign-In via Jetpack Credential Manager) e `OperationalChatSheet` mantêm frota, despachos e mensagens rápidas motorista–central sincronizados em tempo real no Firebase Firestore com regras por proprietário (`firestore.rules`).
 5. **Fase 5 — Suporte Multi-Fuso e Formatação Regional Configurável (Implementado)**: `RegionSettings`, `RegionFormatters` e `AppPreferences` (`DataStore`) parametrizam unidade (`km`/`mi`), moeda (`BRL`/`USD`/`EUR`), fuso horário dos horários previstos e multiplicador tarifário (`0.7x..2.0x`) em todo o aplicativo.
+6. **Fase 6 — Histórico de Viagens, Checagem Profunda e Auditoria Integral de Usabilidade (Implementado)**:
+   - Tela `TripHistoryScreen` + motor `TripHistoryAnalytics` com métricas agregadas, gráfico de tendência diária e cartões expansíveis persistidos no Room v3.
+   - Checagem profunda ponta a ponta: unificação da conclusão automática da simulação com sincronização cloud e histórico, inclusão da origem na chave de cache OSRM pós-desvio (`buildPlanKey`), guarda de idempotência no despacho/conclusão, memoização de `Bitmap`s no `OsmdroidRouteMap` e validação inline de peso (`0.5..1200.0 kg`) sem permitir seleção de hub idêntico na coleta/entrega.
+   - Auditoria de usabilidade Material 3: alvos de toque mínimos de `48.dp` em chips, botões de recálculo e seletores de velocidade; eliminação de chip sem ação em `OfflineMapsScreen`; teclado decimal no peso e suporte ao badge de pedidos no `NavigationRail`.
