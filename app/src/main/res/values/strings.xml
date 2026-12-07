@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">RotaGrid</string>
+    <string name="nav_map">Mapa &amp; Rastreio</string>
+    <string name="nav_dispatch">Intermediação</string>
+    <string name="nav_optimizer">Otimizador</string>
+    <string name="nav_offline">Mapas Offline</string>
+    <string name="mode_offline">Modo Offline</string>
+    <string name="mode_online">Conectado</string>
+    <string name="gps_live">GPS em Tempo Real</string>
+    <string name="gps_sim">Simulação de Rota</string>
+    <string name="permission_location_title">Localização para Rastreio</string>
+    <string name="permission_location_desc">Permita o acesso ao GPS para rastreamento em tempo real, detecção de desvio e recálculo automático de ETA.</string>
+</resources>

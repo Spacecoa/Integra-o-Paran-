@@ -1,0 +1,6 @@
+{
+  "name": "RotaGrid",
+  "description": "Aplicativo de integração logística com rastreamento em tempo real, algoritmos modernos de intermediação e despacho, otimização de rotas e mapas offline.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
